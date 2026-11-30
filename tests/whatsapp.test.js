@@ -4,7 +4,7 @@ const assert = require("assert");
 const { Readable } = require("stream");
 const crypto = require("crypto");
 const { handleInbound, tick, applyStripeEvent, dubaiDay, usualHour, TRIAL_DAYS } = require("../api/_lib/flow");
-const { normalize } = require("../api/whatsapp");
+const { normalize, processBody, firstTime, SNAG } = require("../api/whatsapp");
 const { rawBody, metaSignatureOk, stripeSignatureOk } = require("../api/_lib/http");
 
 function memDb() {
@@ -479,6 +479,29 @@ test("calm: 'calm' / 'هدوء' / Calm-first tap sends a calm picture + breathin
   const before = wa.sent.length;
   await handleInbound({ db, wa }, { phone: PHONE, msg: text("calm"), now: new Date(t0.getTime() + 9 * 864e5) });
   assert.ok(wa.sent.slice(before).every((x) => x.type !== "image"));
+});
+
+const hook = (msgs) => ({ entry: [{ changes: [{ value: { contacts: [], messages: msgs } }] }] });
+
+test("webhook: the same Meta message delivered twice is handled once", async () => {
+  const db = memDb(), wa = recorder();
+  const m = { id: "wamid.dup1", from: PHONE, type: "text", text: { body: "hi" } };
+  await processBody(hook([m]), { db, wa });
+  const n = wa.sent.length;
+  await processBody(hook([m]), { db, wa });
+  assert.equal(wa.sent.length, n);
+  assert.equal(firstTime("wamid.other"), true);
+  assert.equal(firstTime("wamid.other"), false);
+});
+
+test("webhook: if the flow breaks, the person gets a 'try again' reply in their language, not silence", async () => {
+  const wa = recorder();
+  const broken = new Proxy({}, { get: () => async () => { throw new Error("relation wa_users does not exist"); } });
+  const err = console.error; console.error = () => {};
+  await processBody(hook([{ id: "wamid.e1", from: PHONE, type: "text", text: { body: "hi" } }]), { db: broken, wa });
+  await processBody(hook([{ id: "wamid.e2", from: PHONE, type: "text", text: { body: "مرحبا" } }]), { db: broken, wa });
+  console.error = err;
+  assert.deepEqual(wa.sent.map((x) => x.args[0]), [SNAG.en, SNAG.ar]);
 });
 
 (async () => {
