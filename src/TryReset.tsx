@@ -1,45 +1,38 @@
 // "Try it here": the real 3-tap reset on the landing page, no sign-up, nothing saved.
-// Same options as the WhatsApp bot (api/_lib/copy.js). Ends with the 2-minute move,
+// Same steps as the WhatsApp bot: what you avoid → how it feels → the pro move. Ends with the 2-minute move,
 // then offers WhatsApp for what the web can't do: the 5-minute check-in and tomorrow's nudge.
 import { useEffect, useState } from "react";
+// Same file as the WhatsApp bot (api/_lib/moves.json; a test checks they're identical).
+import M from "./moves.json";
 
 type Lang = "en" | "ar";
 
-// Keep in sync with OPTIONS in api/_lib/copy.js
-const OPTIONS = {
-  mind: {
-    en: ["Work", "A person", "Money", "Health", "A decision", "Everything"],
-    ar: ["العمل", "شخص ما", "المال", "الصحة", "قرار", "كل شيء"],
-  },
-  avoid: {
-    en: ["Starting", "A message", "A call", "A decision", "A hard task", "Resting"],
-    ar: ["البدء", "رسالة", "مكالمة", "قرار", "مهمة صعبة", "الراحة"],
-  },
-} as const;
+type Pair = { en: string; ar: string };
+const PRO = M.pro as Pair[][];
+const MOVES = M.moves as { en: string[]; ar: string[] }[];
 
-// Keep in sync with MOVES / PAY / movesFor in api/_lib/copy.js (a test checks every title).
-const MOVES: Record<Lang, string[]>[] = [
-  { en: ["Do 2 min of it", "Write the next step", "10 min, then stop", "Block 25 min today", "Delegate it", "Drop it"],
-    ar: ["دقيقتان عليها فقط", "اكتب الخطوة التالية", "10 دقائق ثم توقّف", "خصّص 25 دقيقة اليوم", "فوّض المهمة", "ألغِ المهمة"] },
-  { en: ["Send it now", "Write the first line", "Reply in 2 lines", "Ask one question", "Delegate it", "Drop it"],
-    ar: ["أرسلها الآن", "اكتب السطر الأول", "ردّ في سطرين", "اطرح سؤالًا واحدًا", "فوّضها لغيرك", "تخلَّ عنها"] },
-  { en: ["Call now", 'Text "Can I call at 5?"', "Write 3 talking points", "Book a time today", "Ask someone to call", "Drop it"],
-    ar: ["اتصل الآن", "راسله: أتصل الساعة 5؟", "اكتب 3 نقاط للحديث", "حدّد موعدًا اليوم", "اطلب من غيرك الاتصال", "تخلَّ عنها"] },
-  { en: ["Pick default, go", "Pros/cons in 2 min", "Ask one person", "Decide by a set time", "Delegate it", "Drop it"],
-    ar: ["اختر الأرجح وامضِ", "مزايا وعيوب في دقيقتين", "استشر شخصًا واحدًا", "قرّر قبل موعد محدد", "فوّضه لغيرك", "تخلَّ عنه"] },
-  { en: ["Brain-dump 3 ideas", "Do the easiest part", "10 min, then stop", "Break into 3 steps", "Block 25 min today", "Delegate a part"],
-    ar: ["دوّن 3 أفكار سريعة", "ابدأ بالجزء الأسهل", "10 دقائق ثم توقّف", "قسّمها إلى 3 خطوات", "خصّص 25 دقيقة اليوم", "فوّض جزءًا منها"] },
-  { en: ["Step away 5 min", "Walk 10 min", "Phone away 15 min", "Water + 3 breaths", "Stop at the hour", "Plan tomorrow, close"],
-    ar: ["ابتعد 5 دقائق", "امشِ 10 دقائق", "أبعد الهاتف 15 دقيقة", "ماء و3 أنفاس", "توقّف عند رأس الساعة", "خطّط للغد وأغلق"] },
-];
-const PAY: Record<Lang, string> = { en: "Pay it now", ar: "ادفعها الآن" };
-
-function movesFor(lang: Lang, mind?: string, avoiding?: string): string[] {
-  const i = (OPTIONS.avoid[lang] as readonly string[]).indexOf(avoiding || "");
-  const list = [...(MOVES[i] || MOVES[0])[lang]];
-  if (mind === OPTIONS.mind[lang][2] && i !== 5) list.unshift(PAY[lang]);
-  return list;
+/** The pro move for this task × feeling first, then the task's own moves (same as the bot). */
+function movesFor(lang: Lang, avoiding?: string, feeling?: string): string[] {
+  const ti = M.tasks[lang].indexOf(avoiding || "");
+  const fi = M.feelings[lang].indexOf(feeling || "");
+  const base = (MOVES[ti] || MOVES[5])[lang];
+  const pro = ti >= 0 && fi >= 0 ? PRO[ti][fi][lang] : null;
+  return pro ? [pro, ...base.filter((m) => m !== pro)] : [...base];
 }
+const cueFor = (lang: Lang, feeling?: string) => {
+  const fi = M.feelings[lang].indexOf(feeling || "");
+  return ((fi >= 0 ? M.cues[fi] : M.cueDefault) as Pair)[lang];
+};
+/** Minutes on the timer for this move (same table as the bot); plan = put it in the calendar now. */
+type Timing = { min: number; plan?: boolean };
+const TIMING = M.timing as Record<string, Timing>;
+const timingFor = (move?: string): Timing => TIMING[move || ""] || { min: 2 };
+const arMin = (n: number) => (n === 2 ? "دقيقتان" : n <= 10 ? `${n} دقائق` : `${n} دقيقة`);
+
+const tinyFor = (lang: Lang, task?: string) => {
+  const ti = M.tasks[lang].indexOf(task || "");
+  return ((M.tiny[ti] || M.tiny[5]) as Pair)[lang];
+};
 
 const T = {
   en: {
@@ -48,15 +41,16 @@ const T = {
     sub: "No sign-up. Nothing is saved.",
     start: "Start my reset",
     breathe: "One slow breath first.",
-    q: ["What's in your head right now?", "What are you avoiding?", "What's the smallest move?"],
+    q: ["What are you avoiding?", "How does it feel?", "The pro move:"],
     step: (n: number) => `Step ${n} of 3`,
-    go: "Go. Now.",
-    goSub: "You have 2 minutes. Just this one move.",
+    go: (min: number) => `Go. ${min} minutes.`,
+    plan: "Put it in your calendar or set an alarm now.",
     done: "Done ✓",
     notYet: "Not yet",
-    smaller: "That's OK. Make it smaller: pick a tinier move.",
-    wellH: "You moved. That's a reset.",
-    wellSub: "On WhatsApp, Reset checks back in 5 minutes, learns your usual stuck moments and nudges you then.",
+    smaller: (tiny: string) => `Normal. Even pros miss reps. Smaller: ${tiny}. Or pick another move.`,
+    wellH: "That's a rep. Champions stack reps.",
+    momentum: "Momentum is on your side: keep going 5 more minutes if you can.",
+    wellSub: "On WhatsApp, Reset checks in when your timer ends, learns your usual stuck moments and nudges you then.",
     keep: "Keep Reset on WhatsApp — 7 days free",
     again: "Do another reset",
     back: "Back",
@@ -67,28 +61,30 @@ const T = {
     sub: "دون تسجيل، ولا يُحفظ شيء.",
     start: "ابدأ الآن",
     breathe: "خذ نفسًا بطيئًا أولًا.",
-    q: ["ما الذي يشغل ذهنك الآن؟", "ما الذي تتجنبه؟", "ما أصغر خطوة ممكنة؟"],
+    q: ["ما الذي تتجنبه؟", "ما شعورك تجاهه؟", "خطوة المحترفين:"],
     step: (n: number) => `الخطوة ${n} من 3`,
-    go: "ابدأ الآن.",
-    goSub: "أمامك دقيقتان لهذه الخطوة وحدها.",
+    go: (min: number) => `ابدأ الآن: ${arMin(min)}.`,
+    plan: "ضعها في تقويمك أو اضبط منبّهًا الآن.",
     done: "أنجزتها ✓",
     notYet: "ليس بعد",
-    smaller: "لا بأس. اجعلها أصغر: اختر خطوة أبسط.",
-    wellH: "تحرّكت، وهذه هي إعادة الضبط.",
-    wellSub: "عبر واتساب يتابع معك Reset بعد 5 دقائق، ويتعلّم أوقات تعثّرك المعتادة فيذكّرك فيها.",
+    smaller: (tiny: string) => `هذا طبيعي؛ حتى المحترفون يخفقون أحيانًا. خطوة أصغر: ${tiny}، أو اختر خطوة أخرى.`,
+    wellH: "هذه جولة ناجحة. الأبطال يراكمون الجولات.",
+    momentum: "الزخم في صالحك؛ إن استطعت فواصل 5 دقائق أخرى.",
+    wellSub: "عبر واتساب يتابع معك Reset عند انتهاء المؤقت، ويتعلّم أوقات تعثّرك المعتادة فيذكّرك فيها.",
     keep: "تابع مع Reset عبر واتساب — 7 أيام مجانًا",
     again: "إعادة ضبط أخرى",
     back: "رجوع",
   },
 } as const;
 
-const SECONDS = 120;
 
 export function TryReset({ lang, wa, onTrack }: { lang: Lang; wa: string; onTrack: (name: string, p?: Record<string, string>) => void }) {
   const t = T[lang];
   // phase: 0 = intro, 1..3 = questions, 4 = go (timer), 5 = done
   const [phase, setPhase] = useState(0);
   const [picks, setPicks] = useState<string[]>([]);
+  const timing = timingFor(picks[2]);
+  const SECONDS = timing.min * 60;
   const [left, setLeft] = useState(SECONDS);
   const [smaller, setSmaller] = useState(false);
 
@@ -97,7 +93,7 @@ export function TryReset({ lang, wa, onTrack }: { lang: Lang; wa: string; onTrac
     setLeft(SECONDS);
     const id = window.setInterval(() => setLeft((s) => (s > 0 ? s - 1 : 0)), 1000);
     return () => window.clearInterval(id);
-  }, [phase]);
+  }, [phase, SECONDS]);
 
   useEffect(() => {
     // The hero "Try it now" button opens this card already started.
@@ -165,10 +161,10 @@ export function TryReset({ lang, wa, onTrack }: { lang: Lang; wa: string; onTrac
             <div key={i} className="rl-try-trail"><span>{T[lang].q[i]}</span><b>{p}</b></div>
           ))}
           <h3 className="rl-try-q">{t.q[phase - 1]}</h3>
-          {phase === 3 && smaller && <p className="rl-try-note">{t.smaller}</p>}
+          {phase === 3 && smaller && <p className="rl-try-note">{t.smaller(tinyFor(lang, picks[0]))}</p>}
           <div className="rl-try-chips">
-            {(phase === 1 ? OPTIONS.mind[lang] : phase === 2 ? OPTIONS.avoid[lang] : movesFor(lang, picks[0], picks[1])).map((o) => (
-              <button key={o} onClick={() => pick(o)} className={picks[phase - 1] === o ? "sel" : ""}>{o}</button>
+            {(phase === 1 ? M.tasks[lang] : phase === 2 ? M.feelings[lang] : movesFor(lang, picks[0], picks[1])).map((o, i) => (
+              <button key={o} onClick={() => pick(o)} className={(picks[phase - 1] === o ? "sel " : "") + (phase === 3 && i === 0 && M.tasks[lang].includes(picks[0]) && M.feelings[lang].includes(picks[1]) ? "pro" : "")}>{o}</button>
             ))}
           </div>
         </div>
@@ -177,8 +173,9 @@ export function TryReset({ lang, wa, onTrack }: { lang: Lang; wa: string; onTrac
       {phase === 4 && (
         <div className="rl-try-body rl-try-go">
           <div className="rl-try-move">{picks[2]}</div>
-          <h3 className="rl-try-q" style={{ marginTop: 4 }}>{t.go}</h3>
-          <p className="rl-try-sub" style={{ textAlign: "center" }}>{t.goSub}</p>
+          <h3 className="rl-try-q" style={{ marginTop: 4 }}>{t.go(timing.min)}</h3>
+          {timing.plan && <p className="rl-try-note" style={{ textAlign: "center" }}>{t.plan}</p>}
+          <p className="rl-try-cue">{cueFor(lang, picks[1])}</p>
           <svg viewBox="0 0 120 120" width="150" height="150" aria-hidden="true" style={{ display: "block", margin: "6px auto 10px" }}>
             <circle cx="60" cy="60" r={R} fill="none" stroke="rgba(35,72,76,0.12)" strokeWidth="8" />
             <circle cx="60" cy="60" r={R} fill="none" stroke="#d9824a" strokeWidth="8" strokeLinecap="round"
@@ -196,6 +193,7 @@ export function TryReset({ lang, wa, onTrack }: { lang: Lang; wa: string; onTrac
         <div className="rl-try-body" style={{ textAlign: "center" }}>
           <div className="rl-try-check" aria-hidden="true">✓</div>
           <h3 className="rl-try-q">{t.wellH}</h3>
+          <p className="rl-try-sub" style={{ textAlign: "center" }}>{t.momentum}</p>
           <p className="rl-try-sub" style={{ textAlign: "center" }}>{t.wellSub}</p>
           {wa && (
             <a className="rl-cta" href={wa} onClick={() => onTrack("start_whatsapp", { lang, where: "try_done" })} style={{ display: "flex" }}>

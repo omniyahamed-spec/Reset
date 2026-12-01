@@ -57,7 +57,7 @@ test("new user gets welcome + first question, on a 7-day trial", async () => {
   assert.equal(new Date(u.trial_ends_at) - t0, TRIAL_DAYS * 864e5);
   assert.equal(wa.sent[0].type, "text");
   assert.equal(wa.sent[1].type, "list");
-  assert.equal(u.state, "ask_mind");
+  assert.equal(u.state, "ask_avoid");
 });
 
 test("Arabic first message -> Arabic", async () => {
@@ -73,7 +73,7 @@ test("landing prefill texts: Arabic page -> Arabic bot, English page -> English 
     await handleInbound({ db, wa }, { phone: PHONE, msg: text(first), now: t0 });
     const u = db.users.get(PHONE);
     assert.equal(u.lang, lang);
-    assert.equal(u.state, "ask_mind");
+    assert.equal(u.state, "ask_avoid");
     assert.equal(db.entries.length, 0);
   }
 });
@@ -90,7 +90,7 @@ test("?ref attribution: [name] in the first message is saved, not treated as an 
     const u = db.users.get(PHONE);
     assert.equal(u.ref, "sara");
     assert.equal(u.lang, lang);
-    assert.equal(u.state, "ask_mind");
+    assert.equal(u.state, "ask_avoid");
     assert.equal(db.entries.length, 0);
   }
   const db = memDb(), wa = recorder();
@@ -99,7 +99,7 @@ test("?ref attribution: [name] in the first message is saved, not treated as an 
   const warn = console.warn; console.warn = () => {};
   await handleInbound({ db, wa }, { phone: PHONE, msg: text("Reset [sara]"), now: t0 });
   console.warn = warn;
-  assert.equal(db.users.get(PHONE).state, "ask_mind");
+  assert.equal(db.users.get(PHONE).state, "ask_avoid");
   assert.equal(wa.sent[1].type, "list");
 });
 
@@ -116,13 +116,13 @@ test("three taps save a whatsapp entry and schedule the 5-minute check", async (
   const db = memDb(), wa = recorder();
   const d = { db, wa };
   await handleInbound(d, { phone: PHONE, msg: text("hi"), now: t0 });
-  await handleInbound(d, { phone: PHONE, msg: tap("opt:Work"), now: t0 });
   await handleInbound(d, { phone: PHONE, msg: tap("opt:A message"), now: t0 });
-  await handleInbound(d, { phone: PHONE, msg: tap("opt:Send it"), now: t0 });
+  await handleInbound(d, { phone: PHONE, msg: tap("opt:Anxious"), now: t0 });
+  await handleInbound(d, { phone: PHONE, msg: tap("opt:1 breath, write line 1"), now: t0 });
   assert.equal(db.entries.length, 1);
   assert.deepEqual(
     { mind: db.entries[0].mind, avoiding: db.entries[0].avoiding, move: db.entries[0].move, source: db.entries[0].source },
-    { mind: "Work", avoiding: "A message", move: "Send it", source: "whatsapp" }
+    { mind: "Anxious", avoiding: "A message", move: "1 breath, write line 1", source: "whatsapp" }
   );
   assert.ok(db.users.get(PHONE).followup_due_at);
 
@@ -205,7 +205,7 @@ test("outside 24h: nudge + trial templates carry button payloads; their taps wor
   // Tap on the template button arrives as a Meta "button" message.
   const tapStart = normalize({ type: "button", button: { payload: "start", text: "Reset now" } });
   await handleInbound(d, { phone: PHONE, msg: tapStart, now: nudgeAt });
-  assert.equal(db.users.get(PHONE).state, "ask_mind");
+  assert.equal(db.users.get(PHONE).state, "ask_avoid");
 
   const dayBefore = new Date("2026-11-26T12:00:00Z"); // 22h before the end, window closed
   assert.equal((await tick(d, dayBefore)).trialReminders, 1);
@@ -566,35 +566,74 @@ test("status: validation answers tallied; missing columns don't block go-live", 
   assert.ok(!/20261201/.test(r2.next_step) || r2.checks.filter((x) => !x.ok).length === 1, "a missing optional column is never the headline next step");
 });
 
-test("smallest move: options follow what they avoid; 'Pay it now' first for money; all fit WhatsApp; website has the same", async () => {
-  const { MOVES, PAY, movesFor, OPTIONS } = require("../api/_lib/copy");
+test("pro moves: avoid → feeling → the pro move for that pair; go has the coaching cue; check names the move; slip offers a smaller one", async () => {
+  const { M, movesFor } = require("../api/_lib/copy");
   const db = memDb(), wa = recorder(), d = { db, wa };
+  const last = () => wa.sent[wa.sent.length - 1];
   await handleInbound(d, { phone: PHONE, msg: text("hi"), now: t0 });
-  await handleInbound(d, { phone: PHONE, msg: tap("opt:Work"), now: t0 });
+  assert.deepEqual(last().args[2].slice(0, 7).map((r) => r.title), M.tasks.en);
   await handleInbound(d, { phone: PHONE, msg: tap("opt:A call"), now: t0 });
-  const rows = wa.sent[wa.sent.length - 1].args[2].map((r) => r.title);
-  assert.deepEqual(rows.slice(0, 6), MOVES[2].en);
-  assert.equal(rows[rows.length - 1], "Type my own");
-  await handleInbound(d, { phone: PHONE, msg: tap("opt:Call now"), now: t0 });
-  assert.equal(db.entries[0].move, "Call now");
-  assert.ok(wa.sent[wa.sent.length - 1].args[0].startsWith("Go: Call now. Now."));
-  // Money -> Pay it now first; typed "avoid" -> default set; resting never gets Pay
-  assert.equal(movesFor("en", { mind: "Money", avoiding: "A message" })[0], "Pay it now");
-  assert.equal(movesFor("ar", { mind: "المال", avoiding: "رسالة" })[0], PAY.ar);
-  assert.deepEqual(movesFor("en", { mind: "Work", avoiding: "my tax form" }), OPTIONS.move.en);
-  assert.equal(movesFor("en", { mind: "Money", avoiding: "Resting" })[0], "Step away 5 min");
-  // every title fits a WhatsApp list row (24) and a full list fits 10 rows (2 learned + 7 + type)
-  const src = require("fs").readFileSync(require("path").join(__dirname, "../src/TryReset.tsx"), "utf8");
-  for (const set of [...MOVES, { en: [PAY.en], ar: [PAY.ar] }]) {
-    for (const lang of ["en", "ar"]) {
-      assert.equal(set[lang].length <= 6, true);
-      for (const m of set[lang]) {
-        assert.ok([...m].length <= 24, `too long for WhatsApp: ${m}`);
-        assert.ok(src.includes(JSON.stringify(m).slice(1, -1)) || src.includes(m), `website missing: ${m}`);
-      }
-    }
+  assert.equal(last().args[0], "How does it feel?");
+  assert.deepEqual(last().args[2].slice(0, 6).map((r) => r.title), M.feelings.en);
+  await handleInbound(d, { phone: PHONE, msg: tap("opt:Anxious"), now: t0 });
+  const rows = last().args[2].map((r) => r.title);
+  assert.equal(rows[0], "1 breath, then dial", "pro move for an anxious call comes first");
+  assert.equal(rows.length, 8, "pro move + 6 task moves + type my own");
+  await handleInbound(d, { phone: PHONE, msg: tap("opt:1 breath, then dial"), now: t0 });
+  assert.ok(last().args[0].startsWith("Athletes call this arousal control"), last().args[0]);
+  assert.ok(last().args[0].includes("Go: 1 breath, then dial. Timer: 2 minutes."));
+  assert.ok(last().args[0].includes("I'll check in when the 2 minutes are up."));
+  assert.equal(new Date(db.users.get(PHONE).followup_due_at) - t0, 2 * 60e3, "check-in when the move's timer ends");
+  await tick(d, new Date(t0.getTime() + 2 * 60e3));
+  const fu = last();
+  assert.equal(fu.args[0], 'Time\'s up (2 min). "1 breath, then dial": done?');
+  await handleInbound(d, { phone: PHONE, msg: tap(fu.args[1][1].id), now: new Date(t0.getTime() + 6 * 60e3) });
+  assert.ok(wa.sent.some((m) => m.type === "text" && m.args[0].includes("Smaller: Open the contact.")));
+
+  // timer follows the move: "10-min sprint" = 10 minutes; calendar moves say so; Arabic counts right
+  const { timingFor, T } = require("../api/_lib/copy");
+  assert.deepEqual(timingFor("10-min sprint"), { min: 10, plan: false });
+  assert.deepEqual(timingFor("Recover 5, then 10 min"), { min: 15, plan: false });
+  assert.equal(timingFor("Block 25 min today").plan, true);
+  assert.ok(T.en.go("Block 25 min today", "c", timingFor("Block 25 min today")).includes("Put it in your calendar or set an alarm now: 2 minutes."));
+  assert.ok(T.ar.go("انطلاقة 10 دقائق", "c", timingFor("انطلاقة 10 دقائق")).includes("المؤقت: 10 دقائق"));
+  assert.ok(T.ar.go("أنجز أصغر جزء", "c", timingFor("أنجز أصغر جزء")).includes("سأعود إليك بعد دقيقتين"));
+  const db3 = memDb(), wa3 = recorder(), d3 = { db: db3, wa: wa3 };
+  for (const m of [text("hi"), tap("opt:A hard task"), tap("opt:Bored"), tap("opt:10-min sprint")]) await handleInbound(d3, { phone: PHONE, msg: m, now: t0 });
+  assert.equal(new Date(db3.users.get(PHONE).followup_due_at) - t0, 10 * 60e3);
+  assert.equal((await tick(d3, new Date(t0.getTime() + 5 * 60e3))).followups, 0, "no check-in before the 10 minutes are up");
+  assert.equal((await tick(d3, new Date(t0.getTime() + 10 * 60e3))).followups, 1);
+  assert.ok(wa3.sent[wa3.sent.length - 1].args[0].startsWith("Time's up (10 min)."));
+  // every move has a timer of 2–15 minutes
+  for (const lang of ["en", "ar"]) M.moves.flatMap((m) => m[lang]).concat(M.pro.flat().map((p) => p[lang])).forEach((m) => {
+    const { min } = timingFor(m);
+    assert.ok(min >= 2 && min <= 15, m);
+  });
+
+  // done → a rep + momentum
+  const db2 = memDb(), wa2 = recorder(), d2 = { db: db2, wa: wa2 };
+  for (const m of [text("hi"), tap("opt:A hard task"), tap("opt:Overwhelmed"), tap("opt:Do the smallest piece")]) await handleInbound(d2, { phone: PHONE, msg: m, now: t0 });
+  assert.ok(wa2.sent[wa2.sent.length - 1].args[0].startsWith("Pros call this chunking"));
+  await tick(d2, new Date(t0.getTime() + 5 * 60e3));
+  await handleInbound(d2, { phone: PHONE, msg: tap(wa2.sent[wa2.sent.length - 1].args[1][0].id), now: t0 });
+  assert.ok(wa2.sent.some((m) => m.type === "text" && m.args[0].startsWith("That's a rep: 1 kept.")));
+
+  // Arabic chain, typed answers fall back sensibly, payment task has Pay it now
+  assert.equal(movesFor("ar", { avoiding: "قرار", mind: "متردّد" })[0], "اكتب 3 خيارات واختر 1");
+  assert.deepEqual(movesFor("en", { avoiding: "my tax form", mind: "meh" }), M.moves[5].en);
+  assert.ok(movesFor("en", { avoiding: "Payment or admin", mind: "Tired" }).includes("Pay it now"));
+
+  // shape + WhatsApp limits: every option <= 24 chars, a list never exceeds 10 rows (2 learned + 7 + type)
+  const fs = require("fs"), path = require("path");
+  assert.equal(M.pro.length, M.tasks.en.length);
+  M.pro.forEach((row) => assert.equal(row.length, M.feelings.en.length));
+  for (const lang of ["en", "ar"]) {
+    const all = [...M.tasks[lang], ...M.feelings[lang], ...M.pro.flat().map((p) => p[lang]), ...M.moves.flatMap((m) => m[lang])];
+    all.forEach((x) => assert.ok([...x].length <= 24, `too long for WhatsApp: ${x}`));
+    M.tasks[lang].forEach((task) => M.feelings[lang].forEach((f) => assert.ok(movesFor(lang, { avoiding: task, mind: f }).length <= 7)));
   }
-  assert.equal(MOVES.length, OPTIONS.avoid.en.length);
+  // the website uses the same file
+  assert.equal(fs.readFileSync(path.join(__dirname, "../src/moves.json"), "utf8"), fs.readFileSync(path.join(__dirname, "../api/_lib/moves.json"), "utf8"));
 });
 
 (async () => {

@@ -1,10 +1,9 @@
 // The Reset conversation on WhatsApp. Pure logic: all I/O goes through deps
 // ({ db, wa }) so it can be tested without Meta, Stripe or Supabase.
 const crypto = require("crypto");
-const { OPTIONS, movesFor, T, detectLang, CANCEL_WORDS, STOP_WORDS, HELP_WORDS, DELETE_WORDS, TIME_WORDS, NUDGE_HOURS, CALM_WORDS } = require("./copy");
+const { M, movesFor, cueFor, tinyFor, timingFor, T, detectLang, CANCEL_WORDS, STOP_WORDS, HELP_WORDS, DELETE_WORDS, TIME_WORDS, NUDGE_HOURS, CALM_WORDS } = require("./copy");
 
 const TRIAL_DAYS = 7;
-const FOLLOWUP_MIN = 5;
 const DAY = 24 * 60 * 60 * 1000;
 const DUBAI_OFFSET_H = 4; // UTC+4, no DST
 
@@ -82,25 +81,27 @@ function learned(past, defaults) {
 }
 
 const STEP = {
-  ask_mind: { key: "mind", field: "mind", next: "ask_avoid" },
-  ask_avoid: { key: "avoid", field: "avoiding", next: "ask_move" },
+  // 1. what you avoid  2. how it feels (saved in entries.mind)  3. the pro move for that pair
+  ask_avoid: { key: "avoid", field: "avoiding", next: "ask_feel" },
+  ask_feel: { key: "feel", field: "mind", next: "ask_move" },
   ask_move: { key: "move", field: "move", next: null },
 };
-const PROMPT = { ask_mind: "askMind", ask_avoid: "askAvoid", ask_move: "askMove" };
+const PROMPT = { ask_avoid: "askAvoid", ask_feel: "askFeel", ask_move: "askMove" };
 
 async function sendStep(deps, user, state) {
   const t = T[user.lang];
   const { key, field } = STEP[state];
-  const defaults = key === "move" ? movesFor(user.lang, user.draft || {}) : OPTIONS[key][user.lang];
-  const past = (await deps.db.pastAnswers(user.profile_id)).map((e) => e[field]);
+  const defaults = key === "move" ? movesFor(user.lang, user.draft || {}) : key === "feel" ? M.feelings[user.lang] : M.tasks[user.lang];
+  // Their own typed answers (2+ uses) come first; not for feelings, which stay a fixed, named set.
+  const past = key === "feel" ? [] : (await deps.db.pastAnswers(user.profile_id)).map((e) => e[field]);
   const rows = [...learned(past, defaults), ...defaults].map((v) => ({ id: `opt:${v}`, title: v }));
   rows.push({ id: "type", title: t.typeOwn });
   await deps.wa.list(user.phone, t[PROMPT[state]], t.listButton, rows);
 }
 
 async function startReset(deps, user) {
-  user = await deps.db.updateUser(user.phone, { state: "ask_mind", draft: {} });
-  await sendStep(deps, user, "ask_mind");
+  user = await deps.db.updateUser(user.phone, { state: "ask_avoid", draft: {} });
+  await sendStep(deps, user, "ask_avoid");
 }
 
 /** "In your free days: 6 resets, 4 moves kept." — shows what they'd be paying to keep. Empty if no resets. */
@@ -176,7 +177,7 @@ async function answerFollowup(deps, user, entryId, answer, now) {
     const kept = (await deps.db.pastAnswers(user.profile_id)).filter((e) => e.follow_up === "confirmed").length;
     await deps.wa.text(user.phone, t.doneReply(Math.max(kept, 1)));
   } else {
-    await deps.wa.text(user.phone, t.slippedReply);
+    await deps.wa.text(user.phone, t.slippedReply(tinyFor(user.lang, ((user.draft || {}).last || {}).avoiding)));
   }
   // After the move, not during it: maybe move their reminder to their usual stuck hour,
   // and on trial day 5+ ask the one validation question (only after a kept move).
@@ -328,7 +329,8 @@ async function handleInbound(deps, { phone, name, msg, now = new Date() }) {
     return sendStep(deps, user, step.next);
   }
 
-  // Last tap: save the reset, send them off, schedule the 5-minute check.
+  // Last tap: save the reset, send them off, schedule the check for when their timer ends.
+  const timing = timingFor(draft.move);
   const base = { profile_id: user.profile_id, mind: draft.mind, avoiding: draft.avoiding, move: draft.move, status: "done", feedback: "" };
   base.created_at = now.toISOString();
   let entry;
@@ -339,11 +341,12 @@ async function handleInbound(deps, { phone, name, msg, now = new Date() }) {
   }
   await deps.db.updateUser(phone, {
     state: "idle",
-    draft: {},
-    followup_due_at: new Date(now.getTime() + FOLLOWUP_MIN * 60 * 1000).toISOString(),
+    draft: { last: { move: draft.move, avoiding: draft.avoiding, min: timing.min } }, // so the check can name their move
+    // The check-in comes when their move's own timer ends (2 min by default, 10 for "10-min sprint"…).
+    followup_due_at: new Date(now.getTime() + timing.min * 60 * 1000).toISOString(),
     followup_entry_id: entry && entry.id ? String(entry.id) : null,
   });
-  return deps.wa.text(phone, t().go(draft.move));
+  return deps.wa.text(phone, t().go(draft.move, cueFor(user.lang, draft.mind), timing));
 }
 
 /**
@@ -385,7 +388,8 @@ async function tick(deps, now = new Date()) {
     const t = T[user.lang];
     await deps.db.updateUser(user.phone, { followup_due_at: null });
     if (!user.followup_entry_id) continue;
-    await deps.wa.buttons(user.phone, t.followup, [
+    const last = (user.draft || {}).last || {};
+    await deps.wa.buttons(user.phone, t.followup(last.move, last.min), [
       { id: `fu:confirmed:${user.followup_entry_id}`, title: t.stillDone },
       { id: `fu:slipped:${user.followup_entry_id}`, title: t.slipped },
     ]);
