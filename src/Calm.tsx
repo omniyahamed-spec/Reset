@@ -1,13 +1,70 @@
 // One calm minute on the web: ?calm (any time), ?calm=start (before work), ?calm=end (after work).
-// A calm scene (our own pictures, public/calm-1..3.png), a breathing circle (in 4 s, out 6 s, 6 rounds = 60 s)
-// and an optional rain sound made in the browser (no audio files, nothing to license).
+// Five nature scenes (our own pictures, drawn in code: scripts/calm-scenes → public/calm-1..5.jpg), each with
+// its own natural soundscape made in the browser (src/natureSound.ts; no audio files, nothing to license),
+// slow camera drift, live rain / twinkling stars, and a breathing circle (in 4 s, out 6 s, 6 rounds = 60 s).
 // It ends with one line to write down and the way back to action: Reset on WhatsApp.
 import { useEffect, useRef, useState } from "react";
+import { playSoundscape, Soundscape } from "./natureSound";
 
 type Lang = "en" | "ar";
 type Mode = "start" | "end" | "any";
 
 const IN = 4, OUT = 6, ROUNDS = 6, TOTAL = (IN + OUT) * ROUNDS; // seconds
+
+type Scene = { img: string; sound: Soundscape; live?: "rain" | "stars"; name: { en: string; ar: string } };
+export const SCENES: Scene[] = [
+  { img: "/calm-1.jpg", sound: "wind", name: { en: "Desert dawn · wind", ar: "فجر الصحراء · ريح" } },
+  { img: "/calm-2.jpg", sound: "waves", name: { en: "Sea at sunrise · waves", ar: "البحر عند الشروق · موج" } },
+  { img: "/calm-3.jpg", sound: "lake", name: { en: "Mountain lake · birds", ar: "بحيرة الجبل · طيور" } },
+  { img: "/calm-4.jpg", sound: "rain", live: "rain", name: { en: "Rain garden · rain", ar: "حديقة المطر · مطر" } },
+  { img: "/calm-5.jpg", sound: "night", live: "stars", name: { en: "Desert night · crickets", ar: "ليل الصحراء · صراصير الليل" } },
+];
+
+/** Live layer over the picture: falling rain or twinkling stars (off for reduced motion). */
+function Live({ kind }: { kind?: "rain" | "stars" }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const c = ref.current;
+    if (!c || !kind) return;
+    const ctx = c.getContext("2d");
+    if (!ctx) return;
+    let raf = 0;
+    const fit = () => { c.width = window.innerWidth; c.height = window.innerHeight; };
+    fit();
+    window.addEventListener("resize", fit);
+    const drops = Array.from({ length: 180 }, () => ({ x: Math.random(), y: Math.random(), v: 0.6 + Math.random() * 0.8, l: 12 + Math.random() * 22 }));
+    const stars = Array.from({ length: 70 }, () => ({ x: Math.random(), y: Math.random() * 0.6, p: Math.random() * 6.28, s: 0.6 + Math.random() * 1.4 }));
+    const draw = (t: number) => {
+      const W = c.width, H = c.height;
+      ctx.clearRect(0, 0, W, H);
+      if (kind === "rain") {
+        ctx.strokeStyle = "rgba(235,242,240,0.35)";
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        drops.forEach((d) => {
+          d.y += (d.v * 14) / H;
+          if (d.y > 1) { d.y = -0.05; d.x = Math.random(); }
+          const x = d.x * W, y = d.y * H;
+          ctx.moveTo(x, y);
+          ctx.lineTo(x - d.l * 0.12, y + d.l);
+        });
+        ctx.stroke();
+      } else {
+        stars.forEach((st) => {
+          const a = 0.25 + 0.75 * Math.abs(Math.sin(t / 900 + st.p));
+          ctx.fillStyle = `rgba(255,250,235,${a})`;
+          ctx.beginPath();
+          ctx.arc(st.x * W, st.y * H, st.s, 0, 7);
+          ctx.fill();
+        });
+      }
+      raf = requestAnimationFrame(draw);
+    };
+    raf = requestAnimationFrame(draw);
+    return () => { cancelAnimationFrame(raf); window.removeEventListener("resize", fit); };
+  }, [kind]);
+  return <canvas ref={ref} aria-hidden="true" style={{ position: "fixed", inset: 0, width: "100%", height: "100%", pointerEvents: "none" }} />;
+}
 
 const COPY = {
   en: {
@@ -16,7 +73,7 @@ const COPY = {
     begin: "Start",
     in: "Breathe in",
     out: "Breathe out",
-    sound: "Rain sound",
+    sound: "Nature sound",
     scene: "Change scene",
     stop: "Stop",
     askStart: "What's the one thing first?",
@@ -36,7 +93,7 @@ const COPY = {
     begin: "ابدأ",
     in: "شهيق",
     out: "زفير",
-    sound: "صوت المطر",
+    sound: "صوت الطبيعة",
     scene: "تغيير المشهد",
     stop: "إيقاف",
     askStart: "ما الأمر الأول الذي ستبدأ به؟",
@@ -52,42 +109,6 @@ const COPY = {
   },
 } as const;
 
-/** Soft rain: filtered white noise, made in the browser. */
-function makeRain(): { stop: () => void } | null {
-  try {
-    const Ctx = (window as any).AudioContext || (window as any).webkitAudioContext;
-    if (!Ctx) return null;
-    const ctx = new Ctx();
-    const buf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
-    const d = buf.getChannelData(0);
-    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-    const src = ctx.createBufferSource();
-    src.buffer = buf;
-    src.loop = true;
-    const lp = ctx.createBiquadFilter();
-    lp.type = "lowpass";
-    lp.frequency.value = 1400;
-    const hp = ctx.createBiquadFilter();
-    hp.type = "highpass";
-    hp.frequency.value = 300;
-    const gain = ctx.createGain();
-    gain.gain.value = 0;
-    gain.gain.linearRampToValueAtTime(0.18, ctx.currentTime + 2);
-    src.connect(lp).connect(hp).connect(gain).connect(ctx.destination);
-    src.start();
-    return {
-      stop: () => {
-        try {
-          gain.gain.linearRampToValueAtTime(0, ctx.currentTime + 0.6);
-          setTimeout(() => ctx.close(), 700);
-        } catch {}
-      },
-    };
-  } catch {
-    return null;
-  }
-}
-
 export function calmMode(search: string): Mode {
   const v = new URLSearchParams(search).get("calm");
   return v === "start" || v === "end" ? v : "any";
@@ -97,12 +118,12 @@ export function Calm({ lang, wa }: { lang: Lang; wa: string }) {
   const t = COPY[lang];
   const rtl = lang === "ar";
   const mode = calmMode(window.location.search);
-  const [scene, setScene] = useState(() => (Math.floor(Date.now() / 864e5) % 3) + 1);
+  const [scene, setScene] = useState(() => Math.floor(Date.now() / 864e5) % SCENES.length);
   const [stage, setStage] = useState<"ready" | "breathe" | "after" | "closed">("ready");
   const [elapsed, setElapsed] = useState(0);
   const [sound, setSound] = useState(false);
   const [line, setLine] = useState("");
-  const rain = useRef<{ stop: () => void } | null>(null);
+  const audio = useRef<{ stop: () => void } | null>(null);
   const reduced = typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   useEffect(() => {
@@ -118,15 +139,16 @@ export function Calm({ lang, wa }: { lang: Lang; wa: string }) {
     return () => window.clearInterval(id);
   }, [stage]);
 
+  // The scene's own sound plays whenever it's switched on (and changes with the scene).
+  const kind = SCENES[scene].sound;
   useEffect(() => {
-    if (sound && stage === "breathe") {
-      if (!rain.current) rain.current = makeRain();
-    } else if (rain.current) {
-      rain.current.stop();
-      rain.current = null;
-    }
-  }, [sound, stage]);
-  useEffect(() => () => rain.current?.stop(), []);
+    if (!sound) return;
+    audio.current = playSoundscape(kind);
+    return () => {
+      audio.current?.stop();
+      audio.current = null;
+    };
+  }, [sound, kind]);
 
   const inCycle = elapsed % (IN + OUT);
   const breathingIn = inCycle < IN;
@@ -180,29 +202,47 @@ export function Calm({ lang, wa }: { lang: Lang; wa: string }) {
       lang={lang}
       style={{
         minHeight: "100vh",
-        backgroundColor: "#9FB7B5",
-        backgroundImage: `url(/calm-${scene}.png)`,
-        backgroundSize: "cover",
-        backgroundPosition: "center",
+        backgroundColor: "#2b3440",
+        position: "relative",
+        overflow: "hidden",
         display: "flex",
         flexDirection: "column",
         alignItems: "center",
         justifyContent: "center",
         padding: "24px 16px",
         boxSizing: "border-box",
-        transition: "background-image 0.8s",
       }}
     >
-      <div style={{ position: "fixed", top: 14, left: 14, right: 14, display: "flex", justifyContent: "space-between", gap: 8 }}>
+      <style>{`@keyframes calm-drift{from{transform:scale(1.02) translate(0,0)}to{transform:scale(1.12) translate(-2%,-1%)}}`}</style>
+      {SCENES.map((sc, i) => (
+        <div
+          key={sc.img}
+          aria-hidden="true"
+          style={{
+            position: "fixed",
+            inset: 0,
+            backgroundImage: `url(${sc.img})`,
+            backgroundSize: "cover",
+            backgroundPosition: "center",
+            opacity: i === scene ? 1 : 0,
+            transition: "opacity 1.2s ease",
+            animation: reduced ? "none" : "calm-drift 60s ease-in-out infinite alternate",
+          }}
+        />
+      ))}
+      {!reduced && SCENES[scene].live && <Live key={scene} kind={SCENES[scene].live} />}
+      <div style={{ position: "fixed", bottom: 14, left: 0, right: 0, textAlign: "center", zIndex: 2, fontSize: 13, color: "rgba(255,255,255,0.85)", textShadow: "0 1px 4px rgba(0,0,0,0.4)" }}>{SCENES[scene].name[lang]}</div>
+      <div style={{ position: "fixed", top: 14, left: 14, right: 14, display: "flex", justifyContent: "space-between", gap: 8, zIndex: 3 }}>
         <a href={`/${lang === "ar" ? "?lang=ar" : ""}`} style={{ ...chip, textDecoration: "none" }}>{t.back}</a>
         <div style={{ display: "flex", gap: 8 }}>
-          <button style={chip} onClick={() => setScene((s) => (s % 3) + 1)}>{t.scene}</button>
+          <button style={chip} onClick={() => setScene((s) => (s + 1) % SCENES.length)}>{t.scene}</button>
           <button style={chip} aria-pressed={sound} onClick={() => setSound((s) => !s)}>
             {sound ? "♪ " : ""}{t.sound}
           </button>
         </div>
       </div>
 
+      <div style={{ position: "relative", zIndex: 2, width: "100%", display: "flex", justifyContent: "center" }}>
       {stage === "ready" && (
         <div style={{ ...glass, maxWidth: 380, width: "100%", textAlign: "center" }}>
           <h1 style={{ fontSize: 24, margin: "0 0 8px" }}>{t.title[mode]}</h1>
@@ -265,6 +305,7 @@ export function Calm({ lang, wa }: { lang: Lang; wa: string }) {
           <button style={btn(false)} onClick={() => { setElapsed(0); setStage("breathe"); }}>{t.again}</button>
         </div>
       )}
+      </div>
     </div>
   );
 }
