@@ -1,5 +1,5 @@
 {
- "_note": "Source of truth for the reset steps. Keep api/_lib/moves.json and src/moves.json identical (a test checks).",
+ "_note": "Source of truth for the reset steps. Keep api/_lib/moves.json and src/moves.json identical (a test checks). timing: minutes on the timer for each move (default 2); plan = the move now is putting it in the calendar / an alarm.",
  "tasks": {
   "en": [
    "A message",
@@ -409,5 +409,395 @@
  "cueDefault": {
   "en": "Pros don't wait to feel ready. They start small.",
   "ar": "لا ينتظر المحترفون الشعور بالجاهزية؛ يبدؤون بخطوة صغيرة."
+ },
+ "timing": {
+  "1 breath, pay it now": {
+   "min": 2
+  },
+  "1 breath, pick default": {
+   "min": 2
+  },
+  "1 breath, then 2 min": {
+   "min": 2
+  },
+  "1 breath, then dial": {
+   "min": 2
+  },
+  "1 breath, write line 1": {
+   "min": 2
+  },
+  "10 min, then stop": {
+   "min": 10
+  },
+  "10 دقائق ثم توقّف": {
+   "min": 10
+  },
+  "10-min sprint": {
+   "min": 10
+  },
+  "4 slow breaths": {
+   "min": 2
+  },
+  "4 أنفاس بطيئة": {
+   "min": 2
+  },
+  "5 دقائق: أرسلها": {
+   "min": 5
+  },
+  "5-min sprint: send it": {
+   "min": 5
+  },
+  "Ask one person": {
+   "min": 2
+  },
+  "Ask one question": {
+   "min": 2
+  },
+  "Ask someone to call": {
+   "min": 2
+  },
+  "Block 25 min today": {
+   "min": 2,
+   "plan": true
+  },
+  "Book 15 min today": {
+   "min": 2,
+   "plan": true
+  },
+  "Book a time today": {
+   "min": 2,
+   "plan": true
+  },
+  "Brain-dump 3 ideas": {
+   "min": 2
+  },
+  "Brain-dump, then rest": {
+   "min": 2
+  },
+  "Break into 3 steps": {
+   "min": 2
+  },
+  "Call now": {
+   "min": 2
+  },
+  "Call now, 5 min max": {
+   "min": 5
+  },
+  "Clear it in 5 min": {
+   "min": 5
+  },
+  "Close: done for today": {
+   "min": 2
+  },
+  "Decide by a set time": {
+   "min": 2,
+   "plan": true
+  },
+  "Decide in 2 minutes": {
+   "min": 2
+  },
+  "Decide the next step": {
+   "min": 2
+  },
+  "Delegate a part": {
+   "min": 2
+  },
+  "Delegate it": {
+   "min": 2
+  },
+  "Dial now, no script": {
+   "min": 2
+  },
+  "Do 2 min of it": {
+   "min": 2
+  },
+  "Do the easiest part": {
+   "min": 2
+  },
+  "Do the smallest piece": {
+   "min": 2
+  },
+  "Draft 3 bullet points": {
+   "min": 2
+  },
+  "Drop it": {
+   "min": 2
+  },
+  "Fill in one field": {
+   "min": 2
+  },
+  "List what's due": {
+   "min": 2
+  },
+  "Open the bill or form": {
+   "min": 2
+  },
+  "Pay it now": {
+   "min": 2
+  },
+  "Pay just one item": {
+   "min": 2
+  },
+  "Pay now, file later": {
+   "min": 2
+  },
+  "Phone away 15 min": {
+   "min": 15
+  },
+  "Pick default, go": {
+   "min": 2
+  },
+  "Plan tomorrow, close": {
+   "min": 2
+  },
+  "Pros/cons in 2 min": {
+   "min": 2
+  },
+  "Recover 5, then 10 min": {
+   "min": 15
+  },
+  "Reply in 2 lines": {
+   "min": 2
+  },
+  "Reversible? Pick & go": {
+   "min": 2
+  },
+  "Rough draft, send it": {
+   "min": 2
+  },
+  "Rough version, 10 min": {
+   "min": 10
+  },
+  "Send it now": {
+   "min": 2
+  },
+  "Set up auto-pay": {
+   "min": 5
+  },
+  "Step away 5 min": {
+   "min": 5
+  },
+  "Stop at the hour": {
+   "min": 2,
+   "plan": true
+  },
+  "Text \"Can I call at 5?\"": {
+   "min": 2
+  },
+  "Walk 10 min": {
+   "min": 10
+  },
+  "Water + 3 breaths": {
+   "min": 2
+  },
+  "Write 3 options, pick 1": {
+   "min": 2
+  },
+  "Write 3 talking points": {
+   "min": 2
+  },
+  "Write line 1 only": {
+   "min": 2
+  },
+  "Write the call's 1 goal": {
+   "min": 2
+  },
+  "Write the first line": {
+   "min": 2
+  },
+  "Write the next step": {
+   "min": 2
+  },
+  "أبعد الهاتف 15 دقيقة": {
+   "min": 15
+  },
+  "أرسلها الآن": {
+   "min": 2
+  },
+  "أغلق: انتهى عمل اليوم": {
+   "min": 2
+  },
+  "ألغِ المهمة": {
+   "min": 2
+  },
+  "أنجز أصغر جزء": {
+   "min": 2
+  },
+  "أنهِها في 5 دقائق": {
+   "min": 5
+  },
+  "ابتعد 5 دقائق": {
+   "min": 5
+  },
+  "ابدأ بالجزء الأسهل": {
+   "min": 2
+  },
+  "اتصل الآن": {
+   "min": 2
+  },
+  "اتصل الآن دون نص مكتوب": {
+   "min": 2
+  },
+  "اتصل الآن، 5 دقائق فقط": {
+   "min": 5
+  },
+  "اختر الأرجح وامضِ": {
+   "min": 2
+  },
+  "ادفع الآن ورتّب لاحقًا": {
+   "min": 2
+  },
+  "ادفع بندًا واحدًا فقط": {
+   "min": 2
+  },
+  "ادفعها الآن": {
+   "min": 2
+  },
+  "استرح 5 ثم 10 دقائق": {
+   "min": 15
+  },
+  "استشر شخصًا واحدًا": {
+   "min": 2
+  },
+  "اطرح سؤالًا واحدًا": {
+   "min": 2
+  },
+  "اطلب من غيرك الاتصال": {
+   "min": 2
+  },
+  "افتح الفاتورة أو النموذج": {
+   "min": 2
+  },
+  "اكتب 3 خيارات واختر 1": {
+   "min": 2
+  },
+  "اكتب 3 نقاط للحديث": {
+   "min": 2
+  },
+  "اكتب الخطوة التالية": {
+   "min": 2
+  },
+  "اكتب السطر الأول": {
+   "min": 2
+  },
+  "اكتب السطر الأول فقط": {
+   "min": 2
+  },
+  "اكتب ما هو مستحق": {
+   "min": 2
+  },
+  "اكتب هدف المكالمة": {
+   "min": 2
+  },
+  "امشِ 10 دقائق": {
+   "min": 10
+  },
+  "املأ حقلًا واحدًا": {
+   "min": 2
+  },
+  "انطلاقة 10 دقائق": {
+   "min": 10
+  },
+  "تخلَّ عنه": {
+   "min": 2
+  },
+  "تخلَّ عنها": {
+   "min": 2
+  },
+  "توقّف عند رأس الساعة": {
+   "min": 2,
+   "plan": true
+  },
+  "حدّد موعدًا اليوم": {
+   "min": 2,
+   "plan": true
+  },
+  "خصّص 15 دقيقة اليوم": {
+   "min": 2,
+   "plan": true
+  },
+  "خصّص 25 دقيقة اليوم": {
+   "min": 2,
+   "plan": true
+  },
+  "خطّط للغد وأغلق": {
+   "min": 2
+  },
+  "دقيقتان عليها فقط": {
+   "min": 2
+  },
+  "دوّن 3 أفكار سريعة": {
+   "min": 2
+  },
+  "دوّن 3 نقاط سريعة": {
+   "min": 2
+  },
+  "راسله: أتصل الساعة 5؟": {
+   "min": 2
+  },
+  "ردّ في سطرين": {
+   "min": 2
+  },
+  "فرّغ ذهنك ثم استرح": {
+   "min": 2
+  },
+  "فعّل الدفع التلقائي": {
+   "min": 5
+  },
+  "فوّض المهمة": {
+   "min": 2
+  },
+  "فوّض جزءًا منها": {
+   "min": 2
+  },
+  "فوّضه لغيرك": {
+   "min": 2
+  },
+  "فوّضها لغيرك": {
+   "min": 2
+  },
+  "قابل للتراجع؟ اختر وامضِ": {
+   "min": 2
+  },
+  "قرّر الخطوة التالية فقط": {
+   "min": 2
+  },
+  "قرّر خلال دقيقتين": {
+   "min": 2
+  },
+  "قرّر قبل موعد محدد": {
+   "min": 2,
+   "plan": true
+  },
+  "قسّمها إلى 3 خطوات": {
+   "min": 2
+  },
+  "ماء و3 أنفاس": {
+   "min": 2
+  },
+  "مزايا وعيوب في دقيقتين": {
+   "min": 2
+  },
+  "مسودة سريعة، ثم أرسلها": {
+   "min": 2
+  },
+  "نسخة أولية في 10 دقائق": {
+   "min": 10
+  },
+  "نفس عميق ثم اتصل": {
+   "min": 2
+  },
+  "نفس عميق ثم اختر الأرجح": {
+   "min": 2
+  },
+  "نفس عميق ثم ادفع": {
+   "min": 2
+  },
+  "نفس عميق ثم السطر الأول": {
+   "min": 2
+  },
+  "نفس عميق ثم دقيقتان": {
+   "min": 2
+  }
  }
 }

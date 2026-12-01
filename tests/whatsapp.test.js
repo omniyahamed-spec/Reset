@@ -581,12 +581,34 @@ test("pro moves: avoid → feeling → the pro move for that pair; go has the co
   assert.equal(rows.length, 8, "pro move + 6 task moves + type my own");
   await handleInbound(d, { phone: PHONE, msg: tap("opt:1 breath, then dial"), now: t0 });
   assert.ok(last().args[0].startsWith("Athletes call this arousal control"), last().args[0]);
-  assert.ok(last().args[0].includes("Go: 1 breath, then dial. 2 minutes."));
-  await tick(d, new Date(t0.getTime() + 5 * 60e3));
+  assert.ok(last().args[0].includes("Go: 1 breath, then dial. Timer: 2 minutes."));
+  assert.ok(last().args[0].includes("I'll check in when the 2 minutes are up."));
+  assert.equal(new Date(db.users.get(PHONE).followup_due_at) - t0, 2 * 60e3, "check-in when the move's timer ends");
+  await tick(d, new Date(t0.getTime() + 2 * 60e3));
   const fu = last();
-  assert.equal(fu.args[0], '5 minutes. "1 breath, then dial": done?');
+  assert.equal(fu.args[0], 'Time\'s up (2 min). "1 breath, then dial": done?');
   await handleInbound(d, { phone: PHONE, msg: tap(fu.args[1][1].id), now: new Date(t0.getTime() + 6 * 60e3) });
   assert.ok(wa.sent.some((m) => m.type === "text" && m.args[0].includes("Smaller: Open the contact.")));
+
+  // timer follows the move: "10-min sprint" = 10 minutes; calendar moves say so; Arabic counts right
+  const { timingFor, T } = require("../api/_lib/copy");
+  assert.deepEqual(timingFor("10-min sprint"), { min: 10, plan: false });
+  assert.deepEqual(timingFor("Recover 5, then 10 min"), { min: 15, plan: false });
+  assert.equal(timingFor("Block 25 min today").plan, true);
+  assert.ok(T.en.go("Block 25 min today", "c", timingFor("Block 25 min today")).includes("Put it in your calendar or set an alarm now: 2 minutes."));
+  assert.ok(T.ar.go("انطلاقة 10 دقائق", "c", timingFor("انطلاقة 10 دقائق")).includes("المؤقت: 10 دقائق"));
+  assert.ok(T.ar.go("أنجز أصغر جزء", "c", timingFor("أنجز أصغر جزء")).includes("سأعود إليك بعد دقيقتين"));
+  const db3 = memDb(), wa3 = recorder(), d3 = { db: db3, wa: wa3 };
+  for (const m of [text("hi"), tap("opt:A hard task"), tap("opt:Bored"), tap("opt:10-min sprint")]) await handleInbound(d3, { phone: PHONE, msg: m, now: t0 });
+  assert.equal(new Date(db3.users.get(PHONE).followup_due_at) - t0, 10 * 60e3);
+  assert.equal((await tick(d3, new Date(t0.getTime() + 5 * 60e3))).followups, 0, "no check-in before the 10 minutes are up");
+  assert.equal((await tick(d3, new Date(t0.getTime() + 10 * 60e3))).followups, 1);
+  assert.ok(wa3.sent[wa3.sent.length - 1].args[0].startsWith("Time's up (10 min)."));
+  // every move has a timer of 2–15 minutes
+  for (const lang of ["en", "ar"]) M.moves.flatMap((m) => m[lang]).concat(M.pro.flat().map((p) => p[lang])).forEach((m) => {
+    const { min } = timingFor(m);
+    assert.ok(min >= 2 && min <= 15, m);
+  });
 
   // done → a rep + momentum
   const db2 = memDb(), wa2 = recorder(), d2 = { db: db2, wa: wa2 };

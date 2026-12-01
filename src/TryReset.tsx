@@ -23,6 +23,12 @@ const cueFor = (lang: Lang, feeling?: string) => {
   const fi = M.feelings[lang].indexOf(feeling || "");
   return ((fi >= 0 ? M.cues[fi] : M.cueDefault) as Pair)[lang];
 };
+/** Minutes on the timer for this move (same table as the bot); plan = put it in the calendar now. */
+type Timing = { min: number; plan?: boolean };
+const TIMING = M.timing as Record<string, Timing>;
+const timingFor = (move?: string): Timing => TIMING[move || ""] || { min: 2 };
+const arMin = (n: number) => (n === 2 ? "دقيقتان" : n <= 10 ? `${n} دقائق` : `${n} دقيقة`);
+
 const tinyFor = (lang: Lang, task?: string) => {
   const ti = M.tasks[lang].indexOf(task || "");
   return ((M.tiny[ti] || M.tiny[5]) as Pair)[lang];
@@ -37,13 +43,14 @@ const T = {
     breathe: "One slow breath first.",
     q: ["What are you avoiding?", "How does it feel?", "The pro move:"],
     step: (n: number) => `Step ${n} of 3`,
-    go: "Go. 2 minutes.",
+    go: (min: number) => `Go. ${min} minutes.`,
+    plan: "Put it in your calendar or set an alarm now.",
     done: "Done ✓",
     notYet: "Not yet",
     smaller: (tiny: string) => `Normal. Even pros miss reps. Smaller: ${tiny}. Or pick another move.`,
     wellH: "That's a rep. Champions stack reps.",
     momentum: "Momentum is on your side: keep going 5 more minutes if you can.",
-    wellSub: "On WhatsApp, Reset checks back in 5 minutes, learns your usual stuck moments and nudges you then.",
+    wellSub: "On WhatsApp, Reset checks in when your timer ends, learns your usual stuck moments and nudges you then.",
     keep: "Keep Reset on WhatsApp — 7 days free",
     again: "Do another reset",
     back: "Back",
@@ -56,26 +63,28 @@ const T = {
     breathe: "خذ نفسًا بطيئًا أولًا.",
     q: ["ما الذي تتجنبه؟", "ما شعورك تجاهه؟", "خطوة المحترفين:"],
     step: (n: number) => `الخطوة ${n} من 3`,
-    go: "ابدأ الآن: دقيقتان.",
+    go: (min: number) => `ابدأ الآن: ${arMin(min)}.`,
+    plan: "ضعها في تقويمك أو اضبط منبّهًا الآن.",
     done: "أنجزتها ✓",
     notYet: "ليس بعد",
     smaller: (tiny: string) => `هذا طبيعي؛ حتى المحترفون يخفقون أحيانًا. خطوة أصغر: ${tiny}، أو اختر خطوة أخرى.`,
     wellH: "هذه جولة ناجحة. الأبطال يراكمون الجولات.",
     momentum: "الزخم في صالحك؛ إن استطعت فواصل 5 دقائق أخرى.",
-    wellSub: "عبر واتساب يتابع معك Reset بعد 5 دقائق، ويتعلّم أوقات تعثّرك المعتادة فيذكّرك فيها.",
+    wellSub: "عبر واتساب يتابع معك Reset عند انتهاء المؤقت، ويتعلّم أوقات تعثّرك المعتادة فيذكّرك فيها.",
     keep: "تابع مع Reset عبر واتساب — 7 أيام مجانًا",
     again: "إعادة ضبط أخرى",
     back: "رجوع",
   },
 } as const;
 
-const SECONDS = 120;
 
 export function TryReset({ lang, wa, onTrack }: { lang: Lang; wa: string; onTrack: (name: string, p?: Record<string, string>) => void }) {
   const t = T[lang];
   // phase: 0 = intro, 1..3 = questions, 4 = go (timer), 5 = done
   const [phase, setPhase] = useState(0);
   const [picks, setPicks] = useState<string[]>([]);
+  const timing = timingFor(picks[2]);
+  const SECONDS = timing.min * 60;
   const [left, setLeft] = useState(SECONDS);
   const [smaller, setSmaller] = useState(false);
 
@@ -84,7 +93,7 @@ export function TryReset({ lang, wa, onTrack }: { lang: Lang; wa: string; onTrac
     setLeft(SECONDS);
     const id = window.setInterval(() => setLeft((s) => (s > 0 ? s - 1 : 0)), 1000);
     return () => window.clearInterval(id);
-  }, [phase]);
+  }, [phase, SECONDS]);
 
   useEffect(() => {
     // The hero "Try it now" button opens this card already started.
@@ -164,7 +173,8 @@ export function TryReset({ lang, wa, onTrack }: { lang: Lang; wa: string; onTrac
       {phase === 4 && (
         <div className="rl-try-body rl-try-go">
           <div className="rl-try-move">{picks[2]}</div>
-          <h3 className="rl-try-q" style={{ marginTop: 4 }}>{t.go}</h3>
+          <h3 className="rl-try-q" style={{ marginTop: 4 }}>{t.go(timing.min)}</h3>
+          {timing.plan && <p className="rl-try-note" style={{ textAlign: "center" }}>{t.plan}</p>}
           <p className="rl-try-cue">{cueFor(lang, picks[1])}</p>
           <svg viewBox="0 0 120 120" width="150" height="150" aria-hidden="true" style={{ display: "block", margin: "6px auto 10px" }}>
             <circle cx="60" cy="60" r={R} fill="none" stroke="rgba(35,72,76,0.12)" strokeWidth="8" />

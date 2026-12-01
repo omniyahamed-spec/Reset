@@ -1,10 +1,9 @@
 // The Reset conversation on WhatsApp. Pure logic: all I/O goes through deps
 // ({ db, wa }) so it can be tested without Meta, Stripe or Supabase.
 const crypto = require("crypto");
-const { M, movesFor, cueFor, tinyFor, T, detectLang, CANCEL_WORDS, STOP_WORDS, HELP_WORDS, DELETE_WORDS, TIME_WORDS, NUDGE_HOURS, CALM_WORDS } = require("./copy");
+const { M, movesFor, cueFor, tinyFor, timingFor, T, detectLang, CANCEL_WORDS, STOP_WORDS, HELP_WORDS, DELETE_WORDS, TIME_WORDS, NUDGE_HOURS, CALM_WORDS } = require("./copy");
 
 const TRIAL_DAYS = 7;
-const FOLLOWUP_MIN = 5;
 const DAY = 24 * 60 * 60 * 1000;
 const DUBAI_OFFSET_H = 4; // UTC+4, no DST
 
@@ -330,7 +329,8 @@ async function handleInbound(deps, { phone, name, msg, now = new Date() }) {
     return sendStep(deps, user, step.next);
   }
 
-  // Last tap: save the reset, send them off, schedule the 5-minute check.
+  // Last tap: save the reset, send them off, schedule the check for when their timer ends.
+  const timing = timingFor(draft.move);
   const base = { profile_id: user.profile_id, mind: draft.mind, avoiding: draft.avoiding, move: draft.move, status: "done", feedback: "" };
   base.created_at = now.toISOString();
   let entry;
@@ -341,11 +341,12 @@ async function handleInbound(deps, { phone, name, msg, now = new Date() }) {
   }
   await deps.db.updateUser(phone, {
     state: "idle",
-    draft: { last: { move: draft.move, avoiding: draft.avoiding } }, // so the 5-min check can name their move
-    followup_due_at: new Date(now.getTime() + FOLLOWUP_MIN * 60 * 1000).toISOString(),
+    draft: { last: { move: draft.move, avoiding: draft.avoiding, min: timing.min } }, // so the check can name their move
+    // The check-in comes when their move's own timer ends (2 min by default, 10 for "10-min sprint"…).
+    followup_due_at: new Date(now.getTime() + timing.min * 60 * 1000).toISOString(),
     followup_entry_id: entry && entry.id ? String(entry.id) : null,
   });
-  return deps.wa.text(phone, t().go(draft.move, cueFor(user.lang, draft.mind)));
+  return deps.wa.text(phone, t().go(draft.move, cueFor(user.lang, draft.mind), timing));
 }
 
 /**
@@ -387,7 +388,8 @@ async function tick(deps, now = new Date()) {
     const t = T[user.lang];
     await deps.db.updateUser(user.phone, { followup_due_at: null });
     if (!user.followup_entry_id) continue;
-    await deps.wa.buttons(user.phone, t.followup(((user.draft || {}).last || {}).move), [
+    const last = (user.draft || {}).last || {};
+    await deps.wa.buttons(user.phone, t.followup(last.move, last.min), [
       { id: `fu:confirmed:${user.followup_entry_id}`, title: t.stillDone },
       { id: `fu:slipped:${user.followup_entry_id}`, title: t.slipped },
     ]);

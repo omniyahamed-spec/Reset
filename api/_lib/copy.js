@@ -18,6 +18,11 @@ function movesFor(lang, draft = {}) {
   const pro = ti >= 0 && fi >= 0 ? M.pro[ti][fi][lang] : null;
   return pro ? [pro, ...base.filter((m) => m !== pro)] : [...base];
 }
+/** Minutes on the timer for this move (default 2), and whether the move now is scheduling it. */
+const timingFor = (move) => ({ min: 2, plan: false, ...((M.timing || {})[move] || {}) });
+// Arabic counted nouns: 2 → دقيقتان / دقيقتين, 3–10 → دقائق, 11+ → دقيقة
+const arMin = (n, acc) => (n === 2 ? (acc ? "دقيقتين" : "دقيقتان") : n <= 10 ? `${n} دقائق` : `${n} دقيقة`);
+
 /** The coaching line for the feeling they named. */
 const cueFor = (lang, feeling) => {
   const fi = M.feelings[lang].indexOf(feeling);
@@ -35,12 +40,15 @@ const T = {
     welcomeBack: "Welcome back to Reset. Your free trial was already used on this number.",
     askAvoid: "What are you avoiding right now?",
     askFeel: "How does it feel?",
-    askMove: "The pro move. Pick one and do it in the next 2 minutes.",
+    askMove: "The pro move. Pick one and start right away.",
     listButton: "Choose",
     typeOwn: "Type my own",
     typeIt: "Type it in one line.",
-    go: (move, cue) => `${cue}\n\nGo: ${move}. 2 minutes.\n\nI'll check in 5 minutes.`,
-    followup: (move) => (move ? `5 minutes. "${move}": done?` : "5 minutes. Is it done?"),
+    go: (move, cue, { min, plan }) =>
+      plan
+        ? `${cue}\n\nGo: ${move}. Put it in your calendar or set an alarm now: ${min} minutes.\n\nI'll check in when the ${min} minutes are up.`
+        : `${cue}\n\nGo: ${move}. Timer: ${min} minutes.\n\nI'll check in when the ${min} minutes are up.`,
+    followup: (move, min) => (move ? `Time's up (${min || 2} min). "${move}": done?` : "Time's up. Is it done?"),
     stillDone: "Done",
     slipped: "Not yet",
     doneReply: (n) => `That's a rep: ${n} kept. Champions stack reps.\n\nMomentum is on your side. If you can, keep going 5 more minutes.`,
@@ -92,12 +100,15 @@ const T = {
     welcomeBack: "مرحبًا بعودتك إلى Reset. لقد استُخدمت التجربة المجانية سابقًا على هذا الرقم.",
     askAvoid: "ما الذي تتجنبه الآن؟",
     askFeel: "ما شعورك تجاهه؟",
-    askMove: "خطوة المحترفين: اختر واحدة ونفّذها خلال دقيقتين.",
+    askMove: "خطوة المحترفين: اختر واحدة وابدأ فورًا.",
     listButton: "اختر",
     typeOwn: "سأكتبها بنفسي",
     typeIt: "اكتبها في سطر واحد.",
-    go: (move, cue) => `${cue}\n\nابدأ الآن: ${move}. دقيقتان.\n\nسأعود إليك بعد 5 دقائق.`,
-    followup: (move) => (move ? `مرّت 5 دقائق. «${move}»: هل أنجزتها؟` : "مرّت 5 دقائق. هل أنجزتها؟"),
+    go: (move, cue, { min, plan }) =>
+      plan
+        ? `${cue}\n\nابدأ الآن: ${move}. ضعها في تقويمك أو اضبط منبّهًا الآن: ${arMin(min)}.\n\nسأعود إليك بعد ${arMin(min, true)}.`
+        : `${cue}\n\nابدأ الآن: ${move}. المؤقت: ${arMin(min)}.\n\nسأعود إليك بعد ${arMin(min, true)}.`,
+    followup: (move, min) => (move ? `انتهى الوقت (${arMin(min || 2)}). «${move}»: هل أنجزتها؟` : "انتهى الوقت. هل أنجزتها؟"),
     stillDone: "أنجزتها",
     slipped: "ليس بعد",
     doneReply: (n) => `هذه جولة ناجحة: ${n} حتى الآن. الأبطال يراكمون الجولات.\n\nالزخم في صالحك؛ إن استطعت فواصل 5 دقائق أخرى.`,
@@ -165,4 +176,4 @@ const NUDGE_HOURS = [8, 10, 13, 16, 19, 21];
 const CALM_WORDS = ["calm", "relax", "breathe", "calm first", "هدوء", "استرخاء", "تنفس", "تنفّس", "لحظة هدوء"];
 const DELETE_WORDS = ["delete my data", "delete", "احذف بياناتي", "احذف"];
 
-module.exports = { M, movesFor, cueFor, tinyFor, T, detectLang, CANCEL_WORDS, STOP_WORDS, HELP_WORDS, DELETE_WORDS, TIME_WORDS, NUDGE_HOURS, CALM_WORDS };
+module.exports = { M, movesFor, cueFor, tinyFor, timingFor, arMin, T, detectLang, CANCEL_WORDS, STOP_WORDS, HELP_WORDS, DELETE_WORDS, TIME_WORDS, NUDGE_HOURS, CALM_WORDS };
