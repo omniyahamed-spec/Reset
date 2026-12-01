@@ -8,15 +8,16 @@ import M from "./moves.json";
 type Lang = "en" | "ar";
 
 type Pair = { en: string; ar: string };
-const PRO = M.pro as Pair[][];
+const PRO_IDX = M.proIdx as number[][];
+const DEFAULT_AREA = 1; // typed answers → "A work task"
 const MOVES = M.moves as { en: string[]; ar: string[] }[];
 
 /** The pro move for this task × feeling first, then the task's own moves (same as the bot). */
 function movesFor(lang: Lang, avoiding?: string, feeling?: string): string[] {
   const ti = M.tasks[lang].indexOf(avoiding || "");
   const fi = M.feelings[lang].indexOf(feeling || "");
-  const base = (MOVES[ti] || MOVES[5])[lang];
-  const pro = ti >= 0 && fi >= 0 ? PRO[ti][fi][lang] : null;
+  const base = (MOVES[ti] || MOVES[DEFAULT_AREA])[lang];
+  const pro = ti >= 0 && fi >= 0 ? base[PRO_IDX[ti][fi]] : null;
   return pro ? [pro, ...base.filter((m) => m !== pro)] : [...base];
 }
 const cueFor = (lang: Lang, feeling?: string) => {
@@ -31,7 +32,7 @@ const arMin = (n: number) => (n === 2 ? "دقيقتان" : n <= 10 ? `${n} دق�
 
 const tinyFor = (lang: Lang, task?: string) => {
   const ti = M.tasks[lang].indexOf(task || "");
-  return ((M.tiny[ti] || M.tiny[5]) as Pair)[lang];
+  return ((M.tiny[ti] || M.tiny[DEFAULT_AREA]) as Pair)[lang];
 };
 
 const T = {
