@@ -1,5 +1,5 @@
 {
- "_note": "Source of truth for the reset steps (bot + website). Keep api/_lib/moves.json and src/moves.json identical (a test checks). Step 1 = the area you avoid; each area has its own top 4 moves; proIdx[area][feeling] = which of the 4 is the pro move for that feeling. timing = minutes on the timer (plan = put it in the calendar / set an alarm now).",
+ "_note": "Source of truth for the reset steps (bot + website). Keep api/_lib/moves.json and src/moves.json identical (a test checks). Step 1 = the area you avoid; each area has its own top 4 moves; proIdx[area][feeling] = which of the 4 is the pro move for that feeling. timing = minutes on the timer (plan = put it in the calendar / set an alarm now). scripts = copy-ready text with blanks sent after the move; blockers = 'Something else is stopping me' reasons, each with its own move.",
  "tasks": {
   "en": [
    "Money",
@@ -532,6 +532,163 @@
   },
   "خطّط للغد وأغلق": {
    "min": 5
+  },
+  "Own it in one line": {
+   "min": 2
+  },
+  "اعترف بالتأخير في سطر": {
+   "min": 2
+  },
+  "Fill in the blanks": {
+   "min": 2
+  },
+  "املأ الفراغات": {
+   "min": 2
+  },
+  "Book 10 min today": {
+   "min": 2,
+   "plan": true
+  },
+  "خصّص 10 دقائق اليوم": {
+   "min": 2,
+   "plan": true
+  },
+  "Hand it off in 1 line": {
+   "min": 2
+  },
+  "سلّمها في سطر واحد": {
+   "min": 2
+  },
+  "Rest 5, then 2 min": {
+   "min": 7
+  },
+  "استرح 5 ثم دقيقتان": {
+   "min": 7
+  },
+  "Do, delay or drop": {
+   "min": 2
+  },
+  "نفّذ أو أجّل أو ألغِ": {
+   "min": 2
   }
- }
+ },
+ "scripts": {
+  "Write line 1": "Hi ___, I owe you an update on ___. You'll have it by ___.",
+  "اكتب السطر الأول": "مرحبًا ___، أدين لك بتحديث بشأن ___. سيصلك قبل ___.",
+  "Reply in 2 lines": "Hi ___, quick update on ___: ___. Next step: ___ by ___.",
+  "ردّ في سطرين": "مرحبًا ___، تحديث سريع بشأن ___: ___. الخطوة التالية: ___ قبل ___.",
+  "Send it now": "Hi ___, here's the update on ___: ___. Thanks for your patience.",
+  "أرسلها الآن": "مرحبًا ___، إليك التحديث بشأن ___: ___. شكرًا لصبرك.",
+  "Ask one question": "Hi ___, before I finish ___, can you confirm ___?",
+  "اطرح سؤالًا واحدًا": "مرحبًا ___، قبل أن أنهي ___، هل يمكنك تأكيد ___؟",
+  "Text \"Can I call at 5?\"": "Hi ___, can I call you at 5 today about ___?",
+  "راسله: أتصل الساعة 5؟": "مرحبًا ___، هل يمكنني الاتصال بك الساعة 5 اليوم بشأن ___؟",
+  "Write 3 talking points": "1) ___\n2) ___\n3) What I need from you: ___",
+  "اكتب 3 نقاط للحديث": "1) ___\n2) ___\n3) ما أحتاجه منك: ___",
+  "Write 3 options, pick 1": "A) ___\nB) ___\nC) ___\nI choose ___ because ___.",
+  "اكتب 3 خيارات واختر 1": "أ) ___\nب) ___\nج) ___\nأختار ___ لأن ___.",
+  "Write the next step": "Next step: ___. Done by: ___.",
+  "اكتب الخطوة التالية": "الخطوة التالية: ___. موعد الإنجاز: ___.",
+  "Delegate a part": "Hi ___, could you take ___ by ___? I'll handle ___.",
+  "فوّض جزءًا منها": "مرحبًا ___، هل يمكنك تولّي ___ قبل ___؟ وسأتولى ___.",
+  "List what's due + dates": "1) ___ due ___\n2) ___ due ___\n3) ___ due ___",
+  "اكتب المستحقات ومواعيدها": "1) ___ موعده ___\n2) ___ موعده ___\n3) ___ موعده ___",
+  "Send a 1-line message": "Hi ___, thinking of you. Free for a call this week?",
+  "أرسل رسالة من سطر واحد": "مرحبًا ___، كنت أفكر فيك. هل لديك وقت لمكالمة هذا الأسبوع؟",
+  "Write what you'll say": "I want to talk about ___. What I need is ___. What I can offer is ___.",
+  "اكتب ما ستقوله": "أودّ أن أتحدث عن ___. ما أحتاجه هو ___. وما أستطيع تقديمه هو ___.",
+  "Own it in one line": "I'm late on ___, that's on me. You'll have it by ___.",
+  "اعترف بالتأخير في سطر": "تأخرت في ___، وأتحمّل ذلك. سيصلك قبل ___.",
+  "Fill in the blanks": "What I know: ___. What I need: ___. Next: ___.",
+  "املأ الفراغات": "ما أعرفه: ___. ما أحتاجه: ___. الخطوة التالية: ___.",
+  "Hand it off in 1 line": "Hi ___, this sits better with you. Can you take ___?",
+  "سلّمها في سطر واحد": "مرحبًا ___، هذه أقرب إلى اختصاصك. هل يمكنك تولّي ___؟",
+  "Do, delay or drop": "I'll do it now / on ___ / drop it because ___.",
+  "نفّذ أو أجّل أو ألغِ": "سأنفّذها الآن / يوم ___ / سألغيها لأن ___."
+ },
+ "blockers": [
+  {
+   "label": {
+    "en": "Worried about reaction",
+    "ar": "قلق من ردّ فعلهم"
+   },
+   "move": {
+    "en": "Own it in one line",
+    "ar": "اعترف بالتأخير في سطر"
+   },
+   "script": {
+    "en": "I'm late on ___, that's on me. You'll have it by ___.",
+    "ar": "تأخرت في ___، وأتحمّل ذلك. سيصلك قبل ___."
+   },
+   "min": 2
+  },
+  {
+   "label": {
+    "en": "Don't know what to say",
+    "ar": "لا أعرف ماذا أقول"
+   },
+   "move": {
+    "en": "Fill in the blanks",
+    "ar": "املأ الفراغات"
+   },
+   "script": {
+    "en": "What I know: ___. What I need: ___. Next: ___.",
+    "ar": "ما أعرفه: ___. ما أحتاجه: ___. الخطوة التالية: ___."
+   },
+   "min": 2
+  },
+  {
+   "label": {
+    "en": "No time right now",
+    "ar": "لا وقت لديّ الآن"
+   },
+   "move": {
+    "en": "Book 10 min today",
+    "ar": "خصّص 10 دقائق اليوم"
+   },
+   "min": 2,
+   "plan": true
+  },
+  {
+   "label": {
+    "en": "Not mine to do",
+    "ar": "ليست مهمتي أصلًا"
+   },
+   "move": {
+    "en": "Hand it off in 1 line",
+    "ar": "سلّمها في سطر واحد"
+   },
+   "script": {
+    "en": "Hi ___, this sits better with you. Can you take ___?",
+    "ar": "مرحبًا ___، هذه أقرب إلى اختصاصك. هل يمكنك تولّي ___؟"
+   },
+   "min": 2
+  },
+  {
+   "label": {
+    "en": "Too tired",
+    "ar": "متعب جدًا"
+   },
+   "move": {
+    "en": "Rest 5, then 2 min",
+    "ar": "استرح 5 ثم دقيقتان"
+   },
+   "min": 7
+  },
+  {
+   "label": {
+    "en": "Don't want to do it",
+    "ar": "لا أريد فعلها"
+   },
+   "move": {
+    "en": "Do, delay or drop",
+    "ar": "نفّذ أو أجّل أو ألغِ"
+   },
+   "script": {
+    "en": "I'll do it now / on ___ / drop it because ___.",
+    "ar": "سأنفّذها الآن / يوم ___ / سألغيها لأن ___."
+   },
+   "min": 2
+  }
+ ]
 }

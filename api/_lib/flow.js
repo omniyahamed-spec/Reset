@@ -1,7 +1,7 @@
 // The Reset conversation on WhatsApp. Pure logic: all I/O goes through deps
 // ({ db, wa }) so it can be tested without Meta, Stripe or Supabase.
 const crypto = require("crypto");
-const { M, movesFor, cueFor, tinyFor, timingFor, T, detectLang, CANCEL_WORDS, STOP_WORDS, HELP_WORDS, DELETE_WORDS, TIME_WORDS, NUDGE_HOURS, CALM_WORDS } = require("./copy");
+const { M, movesFor, cueFor, tinyFor, timingFor, scriptFor, T, detectLang, CANCEL_WORDS, STOP_WORDS, HELP_WORDS, DELETE_WORDS, TIME_WORDS, NUDGE_HOURS, CALM_WORDS } = require("./copy");
 
 const TRIAL_DAYS = 7;
 const DAY = 24 * 60 * 60 * 1000;
@@ -171,15 +171,49 @@ async function saveAnswer(deps, user, field, value) {
   return deps.wa.text(user.phone, T[user.lang].thanks);
 }
 
-async function answerFollowup(deps, user, entryId, answer, now) {
-  await deps.db.updateEntry(entryId, { follow_up: answer, follow_up_at: now.toISOString() });
-  await deps.db.updateUser(user.phone, { followup_due_at: null, followup_entry_id: null });
+/**
+ * Send them off on a move: the coaching cue + timer with a "Done ✓" button (finish early),
+ * then the copy-ready script if the move has one, and the check-in when the move's timer ends.
+ */
+async function startMove(deps, user, { move, avoiding, cue, entryId, now }) {
   const t = T[user.lang];
+  const timing = timingFor(move);
+  const script = scriptFor(move);
+  await deps.db.updateUser(user.phone, {
+    state: "idle",
+    draft: { last: { move, avoiding, min: timing.min, entry: entryId || null } }, // so the check can name their move
+    followup_due_at: new Date(now.getTime() + timing.min * 60 * 1000).toISOString(),
+    followup_entry_id: entryId || null,
+  });
+  const body = t.go(move, cue, timing) + (script ? `\n\n${t.scriptHint}` : "");
+  if (entryId) await deps.wa.buttons(user.phone, body, [{ id: `fu:confirmed:${entryId}`, title: t.doneNow }]);
+  else await deps.wa.text(user.phone, body);
+  if (script) await deps.wa.text(user.phone, script);
+}
+
+async function answerFollowup(deps, user, entryId, answer, now) {
+  const last = (user.draft || {}).last || {};
+  // A second tap on an old "Done" (early button, then the check-in) changes nothing.
+  if (last.closed && last.entry === entryId) return;
+  const kept = answer === "confirmed" ? "confirmed" : "slipped";
+  await deps.db.updateEntry(entryId, { follow_up: kept, follow_up_at: now.toISOString() });
+  await deps.db.updateUser(user.phone, { followup_due_at: null, followup_entry_id: null, draft: { last: { ...last, entry: entryId, closed: answer === "confirmed" } } });
+  const t = T[user.lang];
+  if (answer === "smaller") {
+    // An even smaller move for this area, on its own short timer, same reset.
+    await deps.wa.text(user.phone, t.smallerIntro);
+    return startMove(deps, user, { move: tinyFor(user.lang, last.avoiding), avoiding: last.avoiding, cue: T[user.lang].blockerCue, entryId, now });
+  }
+  if (answer === "else") {
+    await deps.db.updateUser(user.phone, { state: "ask_blocker" });
+    const rows = M.blockers.map((b, i) => ({ id: `bl:${i}`, title: b.label[user.lang] }));
+    return deps.wa.list(user.phone, t.askBlocker, t.listButton, rows);
+  }
   if (answer === "confirmed") {
-    const kept = (await deps.db.pastAnswers(user.profile_id)).filter((e) => e.follow_up === "confirmed").length;
-    await deps.wa.text(user.phone, t.doneReply(Math.max(kept, 1)));
+    const n = (await deps.db.pastAnswers(user.profile_id)).filter((e) => e.follow_up === "confirmed").length;
+    await deps.wa.text(user.phone, t.doneReply(Math.max(n, 1)));
   } else {
-    await deps.wa.text(user.phone, t.slippedReply(tinyFor(user.lang, ((user.draft || {}).last || {}).avoiding)));
+    await deps.wa.text(user.phone, t.slippedReply(tinyFor(user.lang, last.avoiding)));
   }
   // After the move, not during it: maybe move their reminder to their usual stuck hour,
   // and on trial day 5+ ask the one validation question (only after a kept move).
@@ -300,6 +334,13 @@ async function handleInbound(deps, { phone, name, msg, now = new Date() }) {
     return answerFollowup(deps, user, entryId, answer, now);
   }
 
+  // "Something else is stopping me" → the reason they picked gets its own move.
+  if (msg.kind === "reply" && msg.id && msg.id.startsWith("bl:")) {
+    const b = M.blockers[Number(msg.id.slice(3))];
+    const last = (user.draft || {}).last || {};
+    if (b) return startMove(deps, user, { move: b.move[user.lang], avoiding: last.avoiding, cue: t().blockerCue, entryId: last.entry, now });
+  }
+
   if (msg.kind === "voice") return deps.wa.text(phone, t().voice);
 
   // "See plans" tap on the trial-ending template.
@@ -332,7 +373,6 @@ async function handleInbound(deps, { phone, name, msg, now = new Date() }) {
   }
 
   // Last tap: save the reset, send them off, schedule the check for when their timer ends.
-  const timing = timingFor(draft.move);
   const base = { profile_id: user.profile_id, mind: draft.mind, avoiding: draft.avoiding, move: draft.move, status: "done", feedback: "" };
   base.created_at = now.toISOString();
   let entry;
@@ -341,14 +381,7 @@ async function handleInbound(deps, { phone, name, msg, now = new Date() }) {
   } catch (e) {
     entry = await deps.db.insertEntry(base); // older table without `source`
   }
-  await deps.db.updateUser(phone, {
-    state: "idle",
-    draft: { last: { move: draft.move, avoiding: draft.avoiding, min: timing.min } }, // so the check can name their move
-    // The check-in comes when their move's own timer ends (2 min by default, 10 for "10-min sprint"…).
-    followup_due_at: new Date(now.getTime() + timing.min * 60 * 1000).toISOString(),
-    followup_entry_id: entry && entry.id ? String(entry.id) : null,
-  });
-  return deps.wa.text(phone, t().go(draft.move, cueFor(user.lang, draft.mind), timing));
+  return startMove(deps, user, { move: draft.move, avoiding: draft.avoiding, cue: cueFor(user.lang, draft.mind), entryId: entry && entry.id ? String(entry.id) : null, now });
 }
 
 /**
@@ -393,7 +426,8 @@ async function tick(deps, now = new Date()) {
     const last = (user.draft || {}).last || {};
     await deps.wa.buttons(user.phone, t.followup(last.move, last.min), [
       { id: `fu:confirmed:${user.followup_entry_id}`, title: t.stillDone },
-      { id: `fu:slipped:${user.followup_entry_id}`, title: t.slipped },
+      { id: `fu:smaller:${user.followup_entry_id}`, title: t.smaller },
+      { id: `fu:else:${user.followup_entry_id}`, title: t.somethingElse },
     ]);
     sent.followups++;
   }

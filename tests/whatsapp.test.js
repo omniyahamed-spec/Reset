@@ -585,8 +585,10 @@ test("area moves: area → feeling → that area's own top 4, pro move first; cu
   assert.ok(last().args[0].includes("Go: Look at the number. Timer: 2 minutes."));
   await tick(d, new Date(t0.getTime() + 2 * 60e3));
   assert.equal(last().args[0], 'Time\'s up (2 min). "Look at the number": done?');
+  assert.deepEqual(last().args[1].map((b) => b.title), ["Done", "Make it smaller", "Something else"]);
   await handleInbound(d, { phone: PHONE, msg: tap(last().args[1][1].id), now: new Date(t0.getTime() + 3 * 60e3) });
-  assert.ok(wa.sent.some((m) => m.type === "text" && m.args[0].includes("Smaller: Open your banking app.")));
+  assert.ok(wa.sent.some((m) => m.type === "text" && m.args[0].startsWith("Normal. Even pros miss reps. Smaller:")));
+  assert.ok(last().args[0].includes("Go: Open your banking app. Timer: 2 minutes."), "the smaller move starts on its own timer");
 
   // the feeling changes which of the area's 4 is the pro move
   assert.equal(movesFor("en", { avoiding: "Money", mind: "Overwhelmed" })[0], "List what's due + dates");
@@ -610,7 +612,8 @@ test("area moves: area → feeling → that area's own top 4, pro move first; cu
   // done → a rep + momentum
   const db2 = memDb(), wa2 = recorder(), d2 = { db: db2, wa: wa2 };
   for (const m of [text("hi"), tap("opt:A work task"), tap("opt:Overwhelmed"), tap("opt:Write the next step")]) await handleInbound(d2, { phone: PHONE, msg: m, now: t0 });
-  assert.ok(wa2.sent[wa2.sent.length - 1].args[0].startsWith("Pros call this chunking"));
+  assert.ok(wa2.sent[wa2.sent.length - 2].args[0].startsWith("Pros call this chunking"), "go (with Done ✓), then the script");
+  assert.equal(wa2.sent[wa2.sent.length - 1].args[0], "Next step: ___. Done by: ___.");
   await tick(d2, new Date(t0.getTime() + 2 * 60e3));
   await handleInbound(d2, { phone: PHONE, msg: tap(wa2.sent[wa2.sent.length - 1].args[1][0].id), now: t0 });
   assert.ok(wa2.sent.some((m) => m.type === "text" && m.args[0].startsWith("That's a rep: 1 kept.")));
@@ -629,6 +632,50 @@ test("area moves: area → feeling → that area's own top 4, pro move first; cu
     M.moves.flatMap((m) => m[lang]).forEach((m) => { const { min } = timingFor(m); assert.ok(min >= 2 && min <= 15, m); assert.ok(M.timing[m], `timing missing: ${m}`); });
   }
   assert.equal(fs.readFileSync(path.join(__dirname, "../src/moves.json"), "utf8"), fs.readFileSync(path.join(__dirname, "../api/_lib/moves.json"), "utf8"));
+});
+
+test("overdue reply: copy-ready script, finish early with Done ✓, 'Something else' → the real blocker gets its own move", async () => {
+  const db = memDb(), wa = recorder(), d = { db, wa };
+  const last = () => wa.sent[wa.sent.length - 1];
+  for (const m of [text("hi"), tap("opt:A message or email"), tap("opt:Anxious"), tap("opt:Write line 1")]) await handleInbound(d, { phone: PHONE, msg: m, now: t0 });
+  const go = wa.sent[wa.sent.length - 2];
+  assert.equal(go.type, "buttons", "go message carries a Done button to finish early");
+  assert.ok(go.args[0].includes("Copy the next message and fill in the blanks."));
+  assert.equal(go.args[1][0].title, "Done ✓");
+  assert.equal(last().type, "text");
+  assert.equal(last().args[0], "Hi ___, I owe you an update on ___. You'll have it by ___.", "the script comes alone so it's easy to copy");
+  // finish early at minute 1: kept, no check-in later, a second Done changes nothing
+  await handleInbound(d, { phone: PHONE, msg: tap(go.args[1][0].id), now: new Date(t0.getTime() + 60e3) });
+  assert.equal(db.entries[0].follow_up, "confirmed");
+  assert.equal((await tick(d, new Date(t0.getTime() + 3 * 60e3))).followups, 0);
+  const n = wa.sent.length;
+  await handleInbound(d, { phone: PHONE, msg: tap(go.args[1][0].id), now: new Date(t0.getTime() + 4 * 60e3) });
+  assert.equal(wa.sent.length, n, "no duplicate 'That's a rep'");
+
+  // not done → Something else → worried about reaction → own it in one line (+ script, timer, check-in again)
+  const db2 = memDb(), wa2 = recorder(), d2 = { db: db2, wa: wa2 };
+  const last2 = () => wa2.sent[wa2.sent.length - 1];
+  for (const m of [text("hi"), tap("opt:A message or email"), tap("opt:Anxious"), tap("opt:Write line 1")]) await handleInbound(d2, { phone: PHONE, msg: m, now: t0 });
+  await tick(d2, new Date(t0.getTime() + 2 * 60e3));
+  await handleInbound(d2, { phone: PHONE, msg: tap(last2().args[1][2].id), now: new Date(t0.getTime() + 3 * 60e3) });
+  assert.equal(last2().type, "list");
+  assert.ok(last2().args[0].startsWith("What's really stopping you?"));
+  assert.deepEqual(last2().args[2].map((r) => r.title).slice(0, 3), ["Worried about reaction", "Don't know what to say", "No time right now"]);
+  await handleInbound(d2, { phone: PHONE, msg: tap("bl:0"), now: new Date(t0.getTime() + 4 * 60e3) });
+  assert.ok(wa2.sent[wa2.sent.length - 2].args[0].includes("Go: Own it in one line. Timer: 2 minutes."));
+  assert.equal(last2().args[0], "I'm late on ___, that's on me. You'll have it by ___.");
+  assert.equal(new Date(db2.users.get(PHONE).followup_due_at) - t0, 6 * 60e3, "check-in when the new move's timer ends");
+  await tick(d2, new Date(t0.getTime() + 6 * 60e3));
+  assert.ok(last2().args[0].includes('"Own it in one line": done?'));
+  await handleInbound(d2, { phone: PHONE, msg: tap(last2().args[1][0].id), now: new Date(t0.getTime() + 7 * 60e3) });
+  assert.equal(db2.entries[0].follow_up, "confirmed", "the same reset counts as kept once they act");
+  assert.equal(db2.entries.length, 1);
+
+  // Arabic: script + blockers in formal Arabic; "No time" is a calendar move
+  const { M, timingFor } = require("../api/_lib/copy");
+  assert.equal(M.scripts["اكتب السطر الأول"], "مرحبًا ___، أدين لك بتحديث بشأن ___. سيصلك قبل ___.");
+  assert.equal(timingFor(M.blockers[2].move.en).plan, true);
+  M.blockers.forEach((b) => ["en", "ar"].forEach((l) => { assert.ok([...b.label[l]].length <= 24); assert.ok([...b.move[l]].length <= 24); }));
 });
 
 (async () => {

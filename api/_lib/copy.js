@@ -25,6 +25,9 @@ const timingFor = (move) => ({ min: 2, plan: false, ...((M.timing || {})[move] |
 // Arabic counted nouns: 2 → دقيقتان / دقيقتين, 3–10 → دقائق, 11+ → دقيقة
 const arMin = (n, acc) => (n === 2 ? (acc ? "دقيقتين" : "دقيقتان") : n <= 10 ? `${n} دقائق` : `${n} دقيقة`);
 
+/** Copy-ready text with blanks for moves where words are the hard part (or null). */
+const scriptFor = (move) => ((M.scripts || {})[move]) || null;
+
 /** The coaching line for the feeling they named. */
 const cueFor = (lang, feeling) => {
   const fi = M.feelings[lang].indexOf(feeling);
@@ -53,6 +56,13 @@ const T = {
     followup: (move, min) => (move ? `Time's up (${min || 2} min). "${move}": done?` : "Time's up. Is it done?"),
     stillDone: "Done",
     slipped: "Not yet",
+    doneNow: "Done ✓",
+    smaller: "Make it smaller",
+    somethingElse: "Something else",
+    scriptHint: "Copy the next message and fill in the blanks.",
+    smallerIntro: "Normal. Even pros miss reps. Smaller:",
+    askBlocker: "What's really stopping you? Name it and we'll shrink it.",
+    blockerCue: "Pros name the real obstacle, then make the next step small enough to beat it.",
     doneReply: (n) => `That's a rep: ${n} kept. Champions stack reps.\n\nMomentum is on your side. If you can, keep going 5 more minutes.`,
     slippedReply: (tiny) => `Normal. Even pros miss reps, and being kind to yourself makes the next one more likely.\n\nSmaller: ${tiny}. Message me "reset" when you're ready.`,
     voice: "Tap or type for now — I can't read voice notes yet.",
@@ -113,6 +123,13 @@ const T = {
     followup: (move, min) => (move ? `انتهى الوقت (${arMin(min || 2)}). «${move}»: هل أنجزتها؟` : "انتهى الوقت. هل أنجزتها؟"),
     stillDone: "أنجزتها",
     slipped: "ليس بعد",
+    doneNow: "أنجزتها ✓",
+    smaller: "اجعلها أصغر",
+    somethingElse: "شيء آخر يعيقني",
+    scriptHint: "انسخ الرسالة التالية واملأ الفراغات.",
+    smallerIntro: "هذا طبيعي؛ حتى المحترفون يخفقون أحيانًا. خطوة أصغر:",
+    askBlocker: "ما الذي يعيقك فعلًا؟ سمِّه لنصغّره معًا.",
+    blockerCue: "يسمّي المحترفون العائق الحقيقي، ثم يجعلون الخطوة التالية صغيرة بما يكفي لتجاوزه.",
     doneReply: (n) => `هذه جولة ناجحة: ${n} حتى الآن. الأبطال يراكمون الجولات.\n\nالزخم في صالحك؛ إن استطعت فواصل 5 دقائق أخرى.`,
     slippedReply: (tiny) => `هذا طبيعي؛ حتى المحترفون يخفقون أحيانًا، والرفق بنفسك يجعل نجاح المرة القادمة أرجح.\n\nخطوة أصغر: ${tiny}. راسلني متى كنت مستعدًا.`,
     voice: "يُرجى الضغط على أحد الخيارات أو الكتابة؛ لا أستطيع قراءة الرسائل الصوتية حاليًا.",
@@ -178,4 +195,4 @@ const NUDGE_HOURS = [8, 10, 13, 16, 19, 21];
 const CALM_WORDS = ["calm", "relax", "breathe", "calm first", "هدوء", "استرخاء", "تنفس", "تنفّس", "لحظة هدوء"];
 const DELETE_WORDS = ["delete my data", "delete", "احذف بياناتي", "احذف"];
 
-module.exports = { M, movesFor, cueFor, tinyFor, timingFor, arMin, T, detectLang, CANCEL_WORDS, STOP_WORDS, HELP_WORDS, DELETE_WORDS, TIME_WORDS, NUDGE_HOURS, CALM_WORDS };
+module.exports = { M, movesFor, cueFor, tinyFor, timingFor, scriptFor, arMin, T, detectLang, CANCEL_WORDS, STOP_WORDS, HELP_WORDS, DELETE_WORDS, TIME_WORDS, NUDGE_HOURS, CALM_WORDS };
