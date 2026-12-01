@@ -116,13 +116,13 @@ test("three taps save a whatsapp entry and schedule the 5-minute check", async (
   const db = memDb(), wa = recorder();
   const d = { db, wa };
   await handleInbound(d, { phone: PHONE, msg: text("hi"), now: t0 });
-  await handleInbound(d, { phone: PHONE, msg: tap("opt:A message"), now: t0 });
+  await handleInbound(d, { phone: PHONE, msg: tap("opt:A message or email"), now: t0 });
   await handleInbound(d, { phone: PHONE, msg: tap("opt:Anxious"), now: t0 });
-  await handleInbound(d, { phone: PHONE, msg: tap("opt:1 breath, write line 1"), now: t0 });
+  await handleInbound(d, { phone: PHONE, msg: tap("opt:Write line 1"), now: t0 });
   assert.equal(db.entries.length, 1);
   assert.deepEqual(
     { mind: db.entries[0].mind, avoiding: db.entries[0].avoiding, move: db.entries[0].move, source: db.entries[0].source },
-    { mind: "Anxious", avoiding: "A message", move: "1 breath, write line 1", source: "whatsapp" }
+    { mind: "Anxious", avoiding: "A message or email", move: "Write line 1", source: "whatsapp" }
   );
   assert.ok(db.users.get(PHONE).followup_due_at);
 
@@ -566,73 +566,68 @@ test("status: validation answers tallied; missing columns don't block go-live", 
   assert.ok(!/20261201/.test(r2.next_step) || r2.checks.filter((x) => !x.ok).length === 1, "a missing optional column is never the headline next step");
 });
 
-test("pro moves: avoid → feeling → the pro move for that pair; go has the coaching cue; check names the move; slip offers a smaller one", async () => {
-  const { M, movesFor } = require("../api/_lib/copy");
+test("area moves: area → feeling → that area's own top 4, pro move first; cue, own timer, check names the move; slip offers a smaller one", async () => {
+  const { M, movesFor, timingFor, T } = require("../api/_lib/copy");
   const db = memDb(), wa = recorder(), d = { db, wa };
   const last = () => wa.sent[wa.sent.length - 1];
   await handleInbound(d, { phone: PHONE, msg: text("hi"), now: t0 });
-  assert.deepEqual(last().args[2].slice(0, 7).map((r) => r.title), M.tasks.en);
-  await handleInbound(d, { phone: PHONE, msg: tap("opt:A call"), now: t0 });
+  const first = last().args[2].map((r) => r.title);
+  assert.deepEqual(first.slice(0, 9), M.tasks.en);
+  assert.ok(first.length <= 10, "fits a WhatsApp list");
+  await handleInbound(d, { phone: PHONE, msg: tap("opt:Money"), now: t0 });
   assert.equal(last().args[0], "How does it feel?");
-  assert.deepEqual(last().args[2].slice(0, 6).map((r) => r.title), M.feelings.en);
   await handleInbound(d, { phone: PHONE, msg: tap("opt:Anxious"), now: t0 });
   const rows = last().args[2].map((r) => r.title);
-  assert.equal(rows[0], "1 breath, then dial", "pro move for an anxious call comes first");
-  assert.equal(rows.length, 8, "pro move + 6 task moves + type my own");
-  await handleInbound(d, { phone: PHONE, msg: tap("opt:1 breath, then dial"), now: t0 });
-  assert.ok(last().args[0].startsWith("Athletes call this arousal control"), last().args[0]);
-  assert.ok(last().args[0].includes("Go: 1 breath, then dial. Timer: 2 minutes."));
-  assert.ok(last().args[0].includes("I'll check in when the 2 minutes are up."));
-  assert.equal(new Date(db.users.get(PHONE).followup_due_at) - t0, 2 * 60e3, "check-in when the move's timer ends");
+  assert.deepEqual(rows.slice(0, 4), ["Look at the number", "List what's due + dates", "Pay one bill now", "Set up one auto-pay"], "money's own 4, pro move (face it) first for anxious");
+  assert.equal(rows.length, 5, "4 moves + type my own");
+  await handleInbound(d, { phone: PHONE, msg: tap("opt:Look at the number"), now: t0 });
+  assert.ok(last().args[0].startsWith("Athletes call this arousal control"));
+  assert.ok(last().args[0].includes("Go: Look at the number. Timer: 2 minutes."));
   await tick(d, new Date(t0.getTime() + 2 * 60e3));
-  const fu = last();
-  assert.equal(fu.args[0], 'Time\'s up (2 min). "1 breath, then dial": done?');
-  await handleInbound(d, { phone: PHONE, msg: tap(fu.args[1][1].id), now: new Date(t0.getTime() + 6 * 60e3) });
-  assert.ok(wa.sent.some((m) => m.type === "text" && m.args[0].includes("Smaller: Open the contact.")));
+  assert.equal(last().args[0], 'Time\'s up (2 min). "Look at the number": done?');
+  await handleInbound(d, { phone: PHONE, msg: tap(last().args[1][1].id), now: new Date(t0.getTime() + 3 * 60e3) });
+  assert.ok(wa.sent.some((m) => m.type === "text" && m.args[0].includes("Smaller: Open your banking app.")));
 
-  // timer follows the move: "10-min sprint" = 10 minutes; calendar moves say so; Arabic counts right
-  const { timingFor, T } = require("../api/_lib/copy");
-  assert.deepEqual(timingFor("10-min sprint"), { min: 10, plan: false });
-  assert.deepEqual(timingFor("Recover 5, then 10 min"), { min: 15, plan: false });
-  assert.equal(timingFor("Block 25 min today").plan, true);
-  assert.ok(T.en.go("Block 25 min today", "c", timingFor("Block 25 min today")).includes("Put it in your calendar or set an alarm now: 2 minutes."));
-  assert.ok(T.ar.go("انطلاقة 10 دقائق", "c", timingFor("انطلاقة 10 دقائق")).includes("المؤقت: 10 دقائق"));
-  assert.ok(T.ar.go("أنجز أصغر جزء", "c", timingFor("أنجز أصغر جزء")).includes("سأعود إليك بعد دقيقتين"));
+  // the feeling changes which of the area's 4 is the pro move
+  assert.equal(movesFor("en", { avoiding: "Money", mind: "Overwhelmed" })[0], "List what's due + dates");
+  assert.equal(movesFor("en", { avoiding: "Money", mind: "Tired" })[0], "Set up one auto-pay");
+  assert.equal(movesFor("en", { avoiding: "A call", mind: "Anxious" })[0], 'Text "Can I call at 5?"');
+  assert.equal(movesFor("ar", { avoiding: "قرار", mind: "متردّد" })[0], "اكتب 3 خيارات واختر 1");
+  assert.deepEqual(movesFor("en", { avoiding: "my tax form", mind: "meh" }), M.moves[1].en, "typed area → work-task moves");
+
+  // own timer: a 10-minute move checks in at 10, not before; calendar moves say so; Arabic counts right
   const db3 = memDb(), wa3 = recorder(), d3 = { db: db3, wa: wa3 };
-  for (const m of [text("hi"), tap("opt:A hard task"), tap("opt:Bored"), tap("opt:10-min sprint")]) await handleInbound(d3, { phone: PHONE, msg: m, now: t0 });
+  for (const m of [text("hi"), tap("opt:A work task"), tap("opt:Bored"), tap("opt:10-min sprint")]) await handleInbound(d3, { phone: PHONE, msg: m, now: t0 });
   assert.equal(new Date(db3.users.get(PHONE).followup_due_at) - t0, 10 * 60e3);
-  assert.equal((await tick(d3, new Date(t0.getTime() + 5 * 60e3))).followups, 0, "no check-in before the 10 minutes are up");
+  assert.equal((await tick(d3, new Date(t0.getTime() + 5 * 60e3))).followups, 0);
   assert.equal((await tick(d3, new Date(t0.getTime() + 10 * 60e3))).followups, 1);
   assert.ok(wa3.sent[wa3.sent.length - 1].args[0].startsWith("Time's up (10 min)."));
-  // every move has a timer of 2–15 minutes
-  for (const lang of ["en", "ar"]) M.moves.flatMap((m) => m[lang]).concat(M.pro.flat().map((p) => p[lang])).forEach((m) => {
-    const { min } = timingFor(m);
-    assert.ok(min >= 2 && min <= 15, m);
-  });
+  assert.equal(timingFor("Put deadline in calendar").plan, true);
+  assert.ok(T.en.go("Book a time today", "c", timingFor("Book a time today")).includes("Put it in your calendar or set an alarm now: 2 minutes."));
+  assert.ok(T.ar.go("ترتيب سريع 10 دقائق", "c", timingFor("ترتيب سريع 10 دقائق")).includes("المؤقت: 10 دقائق"));
+  assert.ok(T.ar.go("انظر إلى الرقم فقط", "c", timingFor("انظر إلى الرقم فقط")).includes("سأعود إليك بعد دقيقتين"));
 
   // done → a rep + momentum
   const db2 = memDb(), wa2 = recorder(), d2 = { db: db2, wa: wa2 };
-  for (const m of [text("hi"), tap("opt:A hard task"), tap("opt:Overwhelmed"), tap("opt:Do the smallest piece")]) await handleInbound(d2, { phone: PHONE, msg: m, now: t0 });
+  for (const m of [text("hi"), tap("opt:A work task"), tap("opt:Overwhelmed"), tap("opt:Write the next step")]) await handleInbound(d2, { phone: PHONE, msg: m, now: t0 });
   assert.ok(wa2.sent[wa2.sent.length - 1].args[0].startsWith("Pros call this chunking"));
-  await tick(d2, new Date(t0.getTime() + 5 * 60e3));
+  await tick(d2, new Date(t0.getTime() + 2 * 60e3));
   await handleInbound(d2, { phone: PHONE, msg: tap(wa2.sent[wa2.sent.length - 1].args[1][0].id), now: t0 });
   assert.ok(wa2.sent.some((m) => m.type === "text" && m.args[0].startsWith("That's a rep: 1 kept.")));
 
-  // Arabic chain, typed answers fall back sensibly, payment task has Pay it now
-  assert.equal(movesFor("ar", { avoiding: "قرار", mind: "متردّد" })[0], "اكتب 3 خيارات واختر 1");
-  assert.deepEqual(movesFor("en", { avoiding: "my tax form", mind: "meh" }), M.moves[5].en);
-  assert.ok(movesFor("en", { avoiding: "Payment or admin", mind: "Tired" }).includes("Pay it now"));
-
-  // shape + WhatsApp limits: every option <= 24 chars, a list never exceeds 10 rows (2 learned + 7 + type)
+  // shape: every area has 4 moves in both languages, a pro index per feeling, a tiny move;
+  // every title fits WhatsApp (24); every move has a 2–15 min timer; website uses the same file
   const fs = require("fs"), path = require("path");
-  assert.equal(M.pro.length, M.tasks.en.length);
-  M.pro.forEach((row) => assert.equal(row.length, M.feelings.en.length));
+  assert.equal(M.moves.length, M.tasks.en.length);
+  assert.equal(M.proIdx.length, M.tasks.en.length);
+  assert.equal(M.tiny.length, M.tasks.en.length);
+  M.proIdx.forEach((row) => { assert.equal(row.length, M.feelings.en.length); row.forEach((i) => assert.ok(i >= 0 && i < 4)); });
   for (const lang of ["en", "ar"]) {
-    const all = [...M.tasks[lang], ...M.feelings[lang], ...M.pro.flat().map((p) => p[lang]), ...M.moves.flatMap((m) => m[lang])];
+    M.moves.forEach((m) => assert.equal(m[lang].length, 4));
+    const all = [...M.tasks[lang], ...M.feelings[lang], ...M.moves.flatMap((m) => m[lang])];
     all.forEach((x) => assert.ok([...x].length <= 24, `too long for WhatsApp: ${x}`));
-    M.tasks[lang].forEach((task) => M.feelings[lang].forEach((f) => assert.ok(movesFor(lang, { avoiding: task, mind: f }).length <= 7)));
+    M.moves.flatMap((m) => m[lang]).forEach((m) => { const { min } = timingFor(m); assert.ok(min >= 2 && min <= 15, m); assert.ok(M.timing[m], `timing missing: ${m}`); });
   }
-  // the website uses the same file
   assert.equal(fs.readFileSync(path.join(__dirname, "../src/moves.json"), "utf8"), fs.readFileSync(path.join(__dirname, "../api/_lib/moves.json"), "utf8"));
 });
 

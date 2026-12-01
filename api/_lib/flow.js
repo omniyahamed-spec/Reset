@@ -94,7 +94,9 @@ async function sendStep(deps, user, state) {
   const defaults = key === "move" ? movesFor(user.lang, user.draft || {}) : key === "feel" ? M.feelings[user.lang] : M.tasks[user.lang];
   // Their own typed answers (2+ uses) come first; not for feelings, which stay a fixed, named set.
   const past = key === "feel" ? [] : (await deps.db.pastAnswers(user.profile_id)).map((e) => e[field]);
-  const rows = [...learned(past, defaults), ...defaults].map((v) => ({ id: `opt:${v}`, title: v }));
+  // WhatsApp lists hold 10 rows: options + "Type my own", their own answers only in the room left.
+  const room = Math.max(0, 9 - defaults.length);
+  const rows = [...learned(past, defaults).slice(0, room), ...defaults].map((v) => ({ id: `opt:${v}`, title: v }));
   rows.push({ id: "type", title: t.typeOwn });
   await deps.wa.list(user.phone, t[PROMPT[state]], t.listButton, rows);
 }

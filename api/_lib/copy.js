@@ -11,11 +11,13 @@
 const M = require("./moves.json");
 
 /** Options for the move step: the pro move for this task × feeling first, then the task's moves. */
+// Typed (untapped) answers fall back to the "A work task" moves.
+const DEFAULT_AREA = 1;
 function movesFor(lang, draft = {}) {
   const ti = M.tasks[lang].indexOf(draft.avoiding);
   const fi = M.feelings[lang].indexOf(draft.mind);
-  const base = (M.moves[ti] || M.moves[5])[lang];
-  const pro = ti >= 0 && fi >= 0 ? M.pro[ti][fi][lang] : null;
+  const base = (M.moves[ti] || M.moves[DEFAULT_AREA])[lang];
+  const pro = ti >= 0 && fi >= 0 ? base[M.proIdx[ti][fi]] : null;
   return pro ? [pro, ...base.filter((m) => m !== pro)] : [...base];
 }
 /** Minutes on the timer for this move (default 2), and whether the move now is scheduling it. */
@@ -31,7 +33,7 @@ const cueFor = (lang, feeling) => {
 /** An even smaller move after a slip, by task. */
 const tinyFor = (lang, task) => {
   const ti = M.tasks[lang].indexOf(task);
-  return (M.tiny[ti] || M.tiny[5])[lang];
+  return (M.tiny[ti] || M.tiny[DEFAULT_AREA])[lang];
 };
 
 const T = {
