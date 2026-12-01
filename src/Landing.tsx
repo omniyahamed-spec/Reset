@@ -1,10 +1,11 @@
 // Public landing page: Reset lives in WhatsApp. One action: "Start on WhatsApp".
 // English + Arabic: ?lang=ar / ?lang=en, otherwise the browser language decides.
 // ?qr shows a printable poster with a QR code to this page (for events, flyers).
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import qrcode from "qrcode-generator";
 import { Privacy, Terms } from "./Legal";
 import { Calm } from "./Calm";
+import "./landing.css";
 
 const C = {
   bg: "#F4F7F7",
@@ -57,6 +58,27 @@ const pageUrl = (lang: Lang, ref = "") => {
 const COPY = {
   en: {
     switchTo: "العربية",
+    kicker: "Made in the UAE · for busy days",
+    h1a: "Stop circling.",
+    h1b: "Take one small step.",
+    noise: [["3", "unread from your manager"], ["", "Reply to Sara?"], ["!", "Report due today"], ["", "Gym — skipped again"], ["", "Call the bank"]],
+    oneStep: "One small step ✓",
+    familiarEy: "Sound familiar?",
+    familiarH: "The thing you know you should do.",
+    familiar: [["6×", "The email you've opened and closed again."], ["Tomorrow", "The call you keep moving."], ["Almost", "The report that's almost started."], ["Still", "The gym bag by the door."], ["Again", "The decision you keep circling."], ["Later", "The message you'll send later."]],
+    howEy: "How it works",
+    howH: "Three taps. Thirty seconds.",
+    steps: [["What's in your head?", "Tap one: work, money, family, health…"], ["What are you avoiding?", "Name it. Naming it shrinks it."], ["The smallest move", "Do it within 2 minutes. Reset checks in 5 minutes later."]],
+    botName: "Reset",
+    botSub: "replies in seconds",
+    founderEy: "Why Reset",
+    founderQ: "So many apps are built to keep you scrolling. Reset is built to get you moving: one small step on the thing you've been avoiding, then back to your life.",
+    founderBy: "Omnia, founder · UAE",
+    priceH: "Less than one coffee a week.",
+    trialChip: "First 7 days free",
+    best: "Best value",
+    endH: "What are you avoiding right now?",
+    endSub: "Open WhatsApp. Three taps. One small move.",
     tagline: "So many apps for distraction. This one is for action.",
     h1: "Stuck? Reset in 30 seconds. On WhatsApp.",
     lead: "Three taps: what's in your head, what you're avoiding, the smallest move. Then you do it. Reset checks back 5 minutes later.",
@@ -99,6 +121,27 @@ const COPY = {
   },
   ar: {
     switchTo: "English",
+    kicker: "صُنع في الإمارات · للأيام المزدحمة",
+    h1a: "توقّف عن الدوران حول المهمة.",
+    h1b: "خذ خطوة صغيرة واحدة.",
+    noise: [["3", "رسائل غير مقروءة من مديرك"], ["", "الرد على سارة؟"], ["!", "التقرير مطلوب اليوم"], ["", "النادي: تأجيل آخر"], ["", "الاتصال بالبنك"]],
+    oneStep: "خطوة صغيرة واحدة ✓",
+    familiarEy: "هل يبدو هذا مألوفًا؟",
+    familiarH: "الأمر الذي تعرف أن عليك فعله.",
+    familiar: [["6 مرات", "البريد الذي فتحته ثم أغلقته مجددًا."], ["غدًا", "المكالمة التي تؤجّلها كل يوم."], ["تقريبًا", "التقرير الذي كدت تبدأ به."], ["ما زالت", "حقيبة النادي عند الباب."], ["مجددًا", "القرار الذي تدور حوله."], ["لاحقًا", "الرسالة التي سترسلها لاحقًا."]],
+    howEy: "كيف يعمل",
+    howH: "ثلاث ضغطات، ثلاثون ثانية.",
+    steps: [["ما الذي يشغل ذهنك؟", "اختر: العمل، المال، العائلة، الصحة…"], ["ما الذي تتجنبه؟", "سمِّه، فتسميته تصغّره."], ["أصغر خطوة ممكنة", "نفّذها خلال دقيقتين، ويتابع معك Reset بعد 5 دقائق."]],
+    botName: "Reset",
+    botSub: "يرد خلال ثوانٍ",
+    founderEy: "لماذا Reset",
+    founderQ: "صُمّمت تطبيقات كثيرة لتبقيك تتصفّح، أما Reset فصُمّم ليدفعك إلى الحركة: خطوة صغيرة نحو ما تتجنبه، ثم تعود إلى حياتك.",
+    founderBy: "أمنية، المؤسِّسة · الإمارات",
+    priceH: "أقل من ثمن فنجان قهوة في الأسبوع.",
+    trialChip: "الأيام السبعة الأولى مجانية",
+    best: "الأوفر",
+    endH: "ما الذي تتجنبه الآن؟",
+    endSub: "افتح واتساب: ثلاث ضغطات، وخطوة صغيرة واحدة.",
     tagline: "تطبيقات كثيرة للتشتّت، وهذا التطبيق للإنجاز.",
     h1: "متعثّر؟ أعد ضبط يومك في 30 ثانية عبر واتساب.",
     lead: "ثلاث ضغطات: ما يشغل ذهنك، وما تتجنبه، وأصغر خطوة ممكنة. ثم تنفّذها، ويتابع معك Reset بعد 5 دقائق.",
@@ -155,38 +198,6 @@ function Qr({ text, size }: { text: string; size: number }) {
   );
 }
 
-function Bubble({ me, rtl, children }: { me?: boolean; rtl: boolean; children: React.ReactNode }) {
-  // In RTL the flex row is mirrored, so "flex-end" puts my messages on the left, as WhatsApp does in Arabic.
-  return (
-    <div style={{ display: "flex", justifyContent: me ? "flex-end" : "flex-start", marginBottom: 6 }}>
-      <div
-        style={{
-          maxWidth: "80%",
-          background: me ? "#D9FDD3" : "#FFFFFF",
-          borderRadius: 12,
-          padding: "7px 10px",
-          fontSize: 14,
-          color: C.ink,
-          boxShadow: "0 1px 0 rgba(29,43,48,0.08)",
-          textAlign: rtl ? "right" : "left",
-        }}
-      >
-        {children}
-      </div>
-    </div>
-  );
-}
-
-function Horizon() {
-  return (
-    <svg aria-hidden="true" viewBox="0 0 390 120" preserveAspectRatio="none" style={{ display: "block", width: "100%", height: 90 }}>
-      <circle cx="300" cy="40" r="16" fill="#F1E6D2" />
-      <path d="M0 70 C60 46 120 50 180 64 C240 78 300 52 390 58 L390 120 L0 120 Z" fill="#C9DCDA" />
-      <path d="M0 92 C70 74 140 82 210 90 C280 98 330 82 390 86 L390 120 L0 120 Z" fill="#A9C6C3" />
-    </svg>
-  );
-}
-
 function Poster({ lang, refName }: { lang: Lang; refName: string }) {
   const t = COPY[lang];
   return (
@@ -199,6 +210,103 @@ function Poster({ lang, refName }: { lang: Lang; refName: string }) {
         </div>
         <div style={{ fontSize: 17, color: C.sub, lineHeight: 1.5 }}>{t.posterSub}</div>
         <div style={{ fontSize: 14, color: C.muted, marginTop: 10 }}>{pageUrl(lang).replace(/^https?:\/\//, "")}</div>
+      </div>
+    </div>
+  );
+}
+
+function WaIcon() {
+  return (
+    <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
+      <path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm0 18.2a8.2 8.2 0 0 1-4.2-1.1l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2Zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8-.2-.1-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.2-.4.7-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.7 11.8 11.8 0 0 0 4.5 4c1.7.7 2.3.8 3.2.6.5-.1 1.5-.6 1.7-1.2.2-.6.2-1.1.2-1.2-.1-.1-.3-.2-.5-.3Z" />
+    </svg>
+  );
+}
+
+/** UAE dusk: low sun, a generic skyline far away, dunes in front, a few birds. Our own drawing.
+ *  Dunes stretch to any width; the sun, skyline and birds keep their shape. */
+function Dusk({ className }: { className: string }) {
+  // [x, height, width] in a 240-wide strip
+  const towers = [
+    [8, 26, 6], [16, 40, 5], [23, 31, 7], [32, 52, 5], [39, 36, 6], [47, 22, 8], [57, 44, 5], [64, 30, 6],
+    [150, 28, 6], [158, 46, 5], [165, 34, 7], [174, 58, 4], [180, 38, 6], [188, 26, 7], [197, 42, 5], [204, 30, 6], [212, 20, 8],
+  ];
+  return (
+    <div className={className} aria-hidden="true">
+      <svg className="rl-sky" viewBox="0 0 240 100" preserveAspectRatio="xMidYMax meet">
+        <circle cx="118" cy="60" r="34" fill="#fff1dc" opacity="0.18" />
+        <circle className="rl-sun" cx="118" cy="60" r="20" fill="#fff1dc" opacity="0.95" />
+        <g fill="#8d7f84" opacity="0.38">
+          {towers.map(([x, h, w], i) => (
+            <rect key={i} x={x} y={100 - h} width={w} height={h} rx="0.8" />
+          ))}
+          <path d="M175 100 L177 30 L179 100 Z" />
+        </g>
+        <g className="rl-bird" fill="none" stroke="#4b4f55" strokeWidth="0.9" strokeLinecap="round" opacity="0.55">
+          <path d="M20 30 q3 -3 6 0 q3 -3 6 0" />
+          <path d="M38 22 q2 -2 4 0 q2 -2 4 0" />
+        </g>
+      </svg>
+      <svg className="rl-dunes" viewBox="0 0 400 60" preserveAspectRatio="none">
+        <path d="M0 18 C60 2 110 6 170 16 C230 26 300 4 400 12 L400 60 L0 60 Z" fill="#c98f74" />
+        <path d="M0 32 C80 18 150 24 220 34 C290 44 340 26 400 30 L400 60 L0 60 Z" fill="#a8786a" />
+        <path d="M0 46 C90 38 170 42 250 50 C320 56 360 48 400 48 L400 60 L0 60 Z" fill="#7d6560" />
+      </svg>
+    </div>
+  );
+}
+
+function NightDunes() {
+  const stars = [[30, 20], [80, 40], [140, 14], [210, 34], [260, 12], [330, 28], [370, 46], [110, 60]];
+  return (
+    <svg aria-hidden="true" viewBox="0 0 400 110" preserveAspectRatio="xMidYMax slice" style={{ display: "block", width: "100%", height: 110, marginTop: 22 }}>
+      {stars.map(([x, y], i) => (
+        <circle key={i} className="rl-star" cx={x} cy={y} r={i % 2 ? 1.2 : 1.6} fill="#f6e7cf" style={{ animationDelay: `${i * 0.4}s` }} />
+      ))}
+      <circle cx="320" cy="34" r="10" fill="#f6e7cf" opacity="0.9" />
+      <circle cx="325" cy="31" r="9" fill="#1f3d42" />
+      <path d="M0 84 C70 66 140 72 210 82 C280 92 330 72 400 78 L400 110 L0 110 Z" fill="#2c4c50" />
+      <path d="M0 98 C90 88 170 92 250 100 C320 106 360 98 400 98 L400 110 L0 110 Z" fill="#203b3f" />
+    </svg>
+  );
+}
+
+/** WhatsApp-style phone: the real 3-tap flow, typed in when it scrolls into view. */
+function Phone({ t }: { t: (typeof COPY)[Lang] }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [play, setPlay] = useState(false);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof IntersectionObserver === "undefined") return setPlay(true);
+    const io: IntersectionObserver = new IntersectionObserver(
+      (es) => {
+        if (es.some((e) => e.isIntersecting)) {
+          setPlay(true);
+          io.disconnect();
+        }
+      },
+      { threshold: 0.3 }
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
+  return (
+    <div className="rl-phone" ref={ref}>
+      <div className="rl-screen">
+        <div className="rl-bar">
+          <div className="rl-avatar">R</div>
+          <div>
+            <div style={{ fontWeight: 700, fontSize: 15 }}>{t.botName}</div>
+            <small>{t.botSub}</small>
+          </div>
+        </div>
+        <div className={`rl-chat${play ? " rl-play" : ""}`}>
+          {t.chat.map(([who, line], i) => (
+            <div key={i} className={`rl-msg${who === "me" ? " me" : ""}`} style={{ ["--i" as any]: i }}>
+              <span>{line}</span>
+            </div>
+          ))}
+        </div>
       </div>
     </div>
   );
@@ -256,126 +364,159 @@ export function Landing() {
 
   const cta = (label: string, where: string) =>
     wa ? (
-      <a
-        href={wa}
-        onClick={() => track("start_whatsapp", { lang, where, ref: ref || "direct" })}
-        style={{
-          display: "block",
-          textAlign: "center",
-          background: C.brand,
-          color: "#fff",
-          textDecoration: "none",
-          fontWeight: 700,
-          fontSize: 16,
-          borderRadius: 14,
-          padding: "14px 16px",
-        }}
-      >
+      <a className="rl-cta" href={wa} onClick={() => track("start_whatsapp", { lang, where, ref: ref || "direct" })}>
+        <WaIcon />
         {label}
       </a>
     ) : (
-      <div style={{ textAlign: "center", background: C.soft, color: C.muted, fontWeight: 700, borderRadius: 14, padding: "14px 16px" }}>
-        {t.soon}
-      </div>
+      <div className="rl-cta soon">{t.soon}</div>
     );
 
+  const chipPos = [["4%", "6px"], ["46%", "30px"], ["10%", "58px"], ["52%", "78px"], ["20%", "16px"]];
+
   return (
-    <div dir={rtl ? "rtl" : "ltr"} lang={lang} style={{ minHeight: "100vh", background: C.bg, color: C.ink }}>
-      <div style={{ maxWidth: 440, margin: "0 auto", padding: "28px 20px 0" }}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 28 }}>
-          <div style={{ fontSize: 13, fontWeight: 700, letterSpacing: "0.12em", textTransform: "uppercase" }}>Reset</div>
-          <button
-            onClick={switchLang}
-            lang={rtl ? "en" : "ar"}
-            style={{ background: "none", border: `1px solid ${C.line}`, borderRadius: 999, padding: "6px 12px", fontSize: 14, color: C.brand, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}
-          >
-            {t.switchTo}
-          </button>
-        </div>
-
-        <div style={{ fontSize: 14, color: C.brand, fontWeight: 700, marginBottom: 8 }}>{t.tagline}</div>
-        <h1 style={{ fontSize: 30, lineHeight: 1.25, margin: "0 0 10px", fontWeight: 700 }}>{t.h1}</h1>
-        <p style={{ fontSize: 17, color: C.sub, margin: "0 0 22px", lineHeight: 1.6 }}>{t.lead}</p>
-
-        {cta(t.ctaTrial, "top")}
-        <div style={{ fontSize: 13, color: C.muted, textAlign: "center", margin: "8px 0 26px" }}>{t.noApp}</div>
-
-        <div style={{ background: C.chat, borderRadius: 18, padding: 12, marginBottom: 18 }}>
-          {t.chat.map(([who, line], i) => (
-            <Bubble key={i} me={who === "me"} rtl={rtl}>
-              {line}
-            </Bubble>
-          ))}
-        </div>
-
-        <p style={{ fontSize: 15, color: C.sub, lineHeight: 1.6, margin: "0 0 22px" }}>{t.forWho}</p>
-
-        <div style={{ background: "#fff", border: `1px solid ${C.line}`, borderRadius: 18, padding: 18, marginBottom: 22 }}>
-          <div style={{ fontSize: 13, fontWeight: 700, color: C.muted, letterSpacing: rtl ? 0 : "0.08em", textTransform: "uppercase", marginBottom: 10 }}>
-            {t.price}
-          </div>
-          <div style={{ fontSize: 15, color: C.sub, marginBottom: 12 }}>{t.trialLine}</div>
-          <div style={{ display: "flex", gap: 10 }}>
-            <div style={{ flex: 1, border: `1px solid ${C.line}`, borderRadius: 14, padding: 12 }}>
-              <div style={{ fontSize: 22, fontWeight: 700 }}>29 {t.aed}</div>
-              <div style={{ fontSize: 13, color: C.muted }}>{t.month}</div>
+    <div className="rl" dir={rtl ? "rtl" : "ltr"} lang={lang}>
+      {/* Hero: the noise settles into one step */}
+      <header className="rl-hero">
+        <div className="rl-wrap">
+          <nav className="rl-nav">
+            <div className="rl-logo"><i />Reset</div>
+            <button className="rl-lang" onClick={switchLang} lang={rtl ? "en" : "ar"}>{t.switchTo}</button>
+          </nav>
+          <div className="rl-hero-grid">
+            <div>
+              <span className="rl-kicker">{t.kicker}</span>
+              <h1 className="rl-h1">
+                {t.h1a} <em>{t.h1b}</em>
+              </h1>
+              <p className="rl-lead">{t.tagline} {t.lead}</p>
+              {cta(t.ctaTrial, "top")}
+              <p className="rl-note">{t.noApp}</p>
+              <div className="rl-noise" aria-hidden="true">
+                {t.noise.map(([b, line], i) => (
+                  <div key={i} className="rl-chip" style={{ ["--x" as any]: chipPos[i][0], ["--y" as any]: chipPos[i][1], ["--d" as any]: `${i * 1.6}s` }}>
+                    {b && <b>{b}</b>}
+                    {line}
+                  </div>
+                ))}
+                <div className="rl-step">{t.oneStep}</div>
+              </div>
             </div>
-            <div style={{ flex: 1, border: `2px solid ${C.brand}`, borderRadius: 14, padding: 12 }}>
-              <div style={{ fontSize: 22, fontWeight: 700 }}>249 {t.aed}</div>
-              <div style={{ fontSize: 13, color: C.muted }}>{t.year}</div>
-            </div>
+            <Phone t={t} />
           </div>
-          <div style={{ fontSize: 13, color: C.muted, marginTop: 10, lineHeight: 1.5 }}>{t.payNote}</div>
         </div>
+        <Dusk className="rl-scene" />
+      </header>
 
-        <div style={{ background: "#fff", border: `1px solid ${C.line}`, borderRadius: 18, overflow: "hidden", marginBottom: 22 }}>
-          <div aria-hidden="true" style={{ height: 96, backgroundImage: "url(/calm-1.png)", backgroundSize: "cover", backgroundPosition: "center 70%" }} />
-          <div style={{ padding: 16 }}>
-            <div style={{ fontSize: 17, fontWeight: 700, marginBottom: 4 }}>{t.calmTitle}</div>
-            <div style={{ fontSize: 14, color: C.sub, lineHeight: 1.5, marginBottom: 12 }}>{t.calmSub}</div>
-            <div style={{ display: "flex", gap: 10 }}>
+      {/* Sound familiar */}
+      <section className="rl-sec">
+        <div className="rl-wrap">
+          <div className="rl-eyebrow">{t.familiarEy}</div>
+          <h2 className="rl-h2">{t.familiarH}</h2>
+          <div className="rl-cards">
+            {t.familiar.map(([big, line], i) => (
+              <div key={i} className="rl-card">
+                <strong>{big}</strong>
+                {line}
+              </div>
+            ))}
+          </div>
+          <p style={{ color: "var(--sub)", lineHeight: 1.6, margin: "18px 0 0", fontSize: 15 }}>{t.forWho}</p>
+        </div>
+      </section>
+
+      {/* How it works */}
+      <section className="rl-sec" style={{ paddingTop: 0 }}>
+        <div className="rl-wrap">
+          <div className="rl-eyebrow">{t.howEy}</div>
+          <h2 className="rl-h2">{t.howH}</h2>
+          <div className="rl-steps">
+            {t.steps.map(([h, p], i) => (
+              <div key={i} className="rl-stepcard">
+                <div className="rl-num">{i + 1}</div>
+                <div>
+                  <h3>{h}</h3>
+                  <p>{p}</p>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* Calm minute + founder */}
+      <section className="rl-sec" style={{ paddingTop: 0 }}>
+        <div className="rl-wrap rl-two">
+          <div className="rl-calm">
+            <div className="rl-breath" aria-hidden="true" />
+            <h2 className="rl-h2">{t.calmTitle}</h2>
+            <p>{t.calmSub}</p>
+            <div className="rl-calm-btns">
               {(["start", "end"] as const).map((m) => (
-                <a
-                  key={m}
-                  href={`/?calm=${m}${rtl ? "&lang=ar" : ""}${ref ? `&ref=${ref}` : ""}`}
-                  onClick={() => track("calm_open", { lang, mode: m })}
-                  style={{ flex: 1, textAlign: "center", border: `1px solid ${C.brand}`, color: C.brand, borderRadius: 12, padding: "10px 8px", fontWeight: 700, fontSize: 15, textDecoration: "none" }}
-                >
+                <a key={m} href={`/?calm=${m}${rtl ? "&lang=ar" : ""}${ref ? `&ref=${ref}` : ""}`} onClick={() => track("calm_open", { lang, mode: m })}>
                   {m === "start" ? t.calmBefore : t.calmAfter}
                 </a>
               ))}
             </div>
+            <NightDunes />
+          </div>
+          <div className="rl-founder" style={{ marginTop: 0 }}>
+            <div className="rl-mono" aria-hidden="true">{rtl ? "أ" : "O"}</div>
+            <div>
+              <div className="rl-eyebrow">{t.founderEy}</div>
+              <blockquote>{rtl ? `«${t.founderQ}»` : `“${t.founderQ}”`}</blockquote>
+              <cite>— {t.founderBy}</cite>
+            </div>
           </div>
         </div>
+      </section>
 
-        {cta(t.cta, "bottom")}
-
-        {wa && desktop && (
-          <div style={{ display: "flex", alignItems: "center", gap: 14, background: "#fff", border: `1px solid ${C.line}`, borderRadius: 18, padding: 14, marginTop: 14 }}>
-            <Qr text={wa} size={112} />
-            <div style={{ fontSize: 14, color: C.sub, lineHeight: 1.5 }}>{t.scan}</div>
+      {/* Price */}
+      <section className="rl-sec" style={{ paddingTop: 0 }}>
+        <div className="rl-wrap" style={{ maxWidth: 640 }}>
+          <div className="rl-eyebrow">{t.price}</div>
+          <h2 className="rl-h2">{t.priceH}</h2>
+          <div className="rl-trial">{t.trialChip}</div>
+          <div className="rl-price">
+            <div className="rl-plan">
+              <div className="amt">29 <small>{t.aed}</small></div>
+              <div className="per">{t.month}</div>
+            </div>
+            <div className="rl-plan best">
+              <span className="rl-badge">{t.best}</span>
+              <div className="amt">249 <small>{t.aed}</small></div>
+              <div className="per">{t.year}</div>
+            </div>
           </div>
-        )}
-
-        <div style={{ textAlign: "center", marginTop: 26 }}>
-          <div style={{ fontSize: 15, color: C.sub, marginBottom: 8 }}>{t.shareTitle}</div>
-          <button
-            onClick={share}
-            style={{ background: "#fff", border: `1px solid ${C.brand}`, color: C.brand, borderRadius: 14, padding: "10px 18px", fontSize: 15, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}
-          >
-            {copied ? t.copied : t.shareBtn}
-          </button>
+          <p className="rl-fine">{t.payNote}</p>
         </div>
+      </section>
 
-        <div style={{ fontSize: 13, color: C.muted, textAlign: "center", margin: "22px 0 24px" }}>
-          <a href="/?privacy" style={{ color: C.muted }}>{t.privacy}</a>
-          {" · "}
-          <a href="/?terms" style={{ color: C.muted }}>{t.terms}</a>
-          {" · "}
-          {t.neverSell}
+      {/* Final call */}
+      <footer className="rl-end">
+        <div className="rl-wrap">
+          <div className="rl-end-inner">
+            <h2 className="rl-h2">{t.endH}</h2>
+            <p style={{ color: "#3f5055", margin: "0 0 20px", fontSize: 17 }}>{t.endSub}</p>
+            {cta(t.cta, "bottom")}
+            {wa && desktop && (
+              <div className="rl-qr">
+                <Qr text={wa} size={104} />
+                <div>{t.scan}</div>
+              </div>
+            )}
+            <div className="rl-share">
+              {t.shareTitle}
+              <br />
+              <button onClick={share}>{copied ? t.copied : t.shareBtn}</button>
+            </div>
+            <div className="rl-foot">
+              <a href="/?privacy">{t.privacy}</a> · <a href="/?terms">{t.terms}</a> · {t.neverSell}
+            </div>
+          </div>
         </div>
-      </div>
-      <Horizon />
+        <Dusk className="rl-scene" />
+      </footer>
     </div>
   );
 }
