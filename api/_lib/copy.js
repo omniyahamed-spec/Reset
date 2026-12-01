@@ -1,78 +1,50 @@
 // Everything Reset says on WhatsApp, in English and Arabic.
 // WhatsApp limits: list row title <= 24 chars, button title <= 20 chars.
 
-const OPTIONS = {
-  mind: {
-    en: ["Work", "A person", "Money", "Health", "A decision", "Everything"],
-    ar: ["العمل", "شخص ما", "المال", "الصحة", "قرار", "كل شيء"],
-  },
-  avoid: {
-    en: ["Starting", "A message", "A call", "A decision", "A hard task", "Resting"],
-    ar: ["البدء", "رسالة", "مكالمة", "قرار", "مهمة صعبة", "الراحة"],
-  },
-  // Default moves (used when what they avoid was typed, not tapped). Same as the "Starting" set.
-  move: {
-    en: ["Do 2 min of it", "Write the next step", "10 min, then stop", "Block 25 min today", "Delegate it", "Drop it"],
-    ar: ["دقيقتان عليها فقط", "اكتب الخطوة التالية", "10 دقائق ثم توقّف", "خصّص 25 دقيقة اليوم", "فوّض المهمة", "ألغِ المهمة"],
-  },
-};
+// The three steps (what you avoid → how it feels → the pro move) live in moves.json,
+// shared word-for-word with the website (src/moves.json). Built on:
+// - naming the task (specificity) and naming the feeling (affect labeling, Lieberman 2007;
+//   procrastination as short-term mood repair, Sirois & Pychyl 2013);
+// - the move = what elite performers do with that feeling: chunking, arousal control,
+//   fast reversible decisions, sprint intervals, energy management, ship-then-improve;
+//   plus next physical action (GTD), the 2-minute rule, do / schedule / delegate / drop.
+const M = require("./moves.json");
 
-// The smallest move depends on what they're avoiding (same order as OPTIONS.avoid).
-// Built on: next physical action (GTD), the 2-minute rule, do / schedule / delegate / drop
-// (Eisenhower), a set start time (implementation intentions), timeboxing, and a brain dump
-// to break a freeze. Every title fits WhatsApp's 24-character list limit.
-const MOVES = [
-  { // Starting
-    en: OPTIONS.move.en,
-    ar: OPTIONS.move.ar,
-  },
-  { // A message
-    en: ["Send it now", "Write the first line", "Reply in 2 lines", "Ask one question", "Delegate it", "Drop it"],
-    ar: ["أرسلها الآن", "اكتب السطر الأول", "ردّ في سطرين", "اطرح سؤالًا واحدًا", "فوّضها لغيرك", "تخلَّ عنها"],
-  },
-  { // A call
-    en: ["Call now", 'Text "Can I call at 5?"', "Write 3 talking points", "Book a time today", "Ask someone to call", "Drop it"],
-    ar: ["اتصل الآن", "راسله: أتصل الساعة 5؟", "اكتب 3 نقاط للحديث", "حدّد موعدًا اليوم", "اطلب من غيرك الاتصال", "تخلَّ عنها"],
-  },
-  { // A decision
-    en: ["Pick default, go", "Pros/cons in 2 min", "Ask one person", "Decide by a set time", "Delegate it", "Drop it"],
-    ar: ["اختر الأرجح وامضِ", "مزايا وعيوب في دقيقتين", "استشر شخصًا واحدًا", "قرّر قبل موعد محدد", "فوّضه لغيرك", "تخلَّ عنه"],
-  },
-  { // A hard task
-    en: ["Brain-dump 3 ideas", "Do the easiest part", "10 min, then stop", "Break into 3 steps", "Block 25 min today", "Delegate a part"],
-    ar: ["دوّن 3 أفكار سريعة", "ابدأ بالجزء الأسهل", "10 دقائق ثم توقّف", "قسّمها إلى 3 خطوات", "خصّص 25 دقيقة اليوم", "فوّض جزءًا منها"],
-  },
-  { // Resting
-    en: ["Step away 5 min", "Walk 10 min", "Phone away 15 min", "Water + 3 breaths", "Stop at the hour", "Plan tomorrow, close"],
-    ar: ["ابتعد 5 دقائق", "امشِ 10 دقائق", "أبعد الهاتف 15 دقيقة", "ماء و3 أنفاس", "توقّف عند رأس الساعة", "خطّط للغد وأغلق"],
-  },
-];
-const PAY = { en: "Pay it now", ar: "ادفعها الآن" };
-
-/** Move options for this reset: by what they avoid; "Pay it now" first when it's about money. */
+/** Options for the move step: the pro move for this task × feeling first, then the task's moves. */
 function movesFor(lang, draft = {}) {
-  const i = OPTIONS.avoid[lang].indexOf(draft.avoiding);
-  const list = [...(MOVES[i] || MOVES[0])[lang]];
-  if (draft.mind === OPTIONS.mind[lang][2] && i !== 5) list.unshift(PAY[lang]); // Money; not when resting
-  return list;
+  const ti = M.tasks[lang].indexOf(draft.avoiding);
+  const fi = M.feelings[lang].indexOf(draft.mind);
+  const base = (M.moves[ti] || M.moves[5])[lang];
+  const pro = ti >= 0 && fi >= 0 ? M.pro[ti][fi][lang] : null;
+  return pro ? [pro, ...base.filter((m) => m !== pro)] : [...base];
 }
+/** The coaching line for the feeling they named. */
+const cueFor = (lang, feeling) => {
+  const fi = M.feelings[lang].indexOf(feeling);
+  return (fi >= 0 ? M.cues[fi] : M.cueDefault)[lang];
+};
+/** An even smaller move after a slip, by task. */
+const tinyFor = (lang, task) => {
+  const ti = M.tasks[lang].indexOf(task);
+  return (M.tiny[ti] || M.tiny[5])[lang];
+};
 
 const T = {
   en: {
     welcome: "I'm Reset. When your head is full and you can't start, message me. Three taps, one small move, done.\n\nYour first 7 days are free. I'll send one short reminder a day, at 9 AM (Dubai time) to begin with, then at the hour you usually get stuck. Reply \"time\" to choose the hour, or \"no reminders\" to turn it off.",
     welcomeBack: "Welcome back to Reset. Your free trial was already used on this number.",
-    askMind: "What's in your head right now?",
-    askAvoid: "What are you avoiding?",
-    askMove: "What's the smallest move? Do it in the next 2 minutes.",
+    askAvoid: "What are you avoiding right now?",
+    askFeel: "How does it feel?",
+    askMove: "The pro move. Pick one and do it in the next 2 minutes.",
     listButton: "Choose",
     typeOwn: "Type my own",
     typeIt: "Type it in one line.",
-    go: (move) => `Go: ${move}. Now.\n\nI'll check in 5 minutes.`,
-    followup: "5 minutes. Is it still done?",
-    stillDone: "Still done",
-    slipped: "It slipped",
-    doneReply: (n) => `Good. That's ${n} move${n === 1 ? "" : "s"} kept. Message me whenever you're stuck again.`,
-    slippedReply: "That's data, not failure. The move was probably too big. Next time pick a smaller one. Message me to reset again.",
+    go: (move, cue) => `${cue}\n\nGo: ${move}. 2 minutes.\n\nI'll check in 5 minutes.`,
+    followup: (move) => (move ? `5 minutes. "${move}": done?` : "5 minutes. Is it done?"),
+    stillDone: "Done",
+    slipped: "Not yet",
+    doneReply: (n) => `That's a rep: ${n} kept. Champions stack reps.\n\nMomentum is on your side. If you can, keep going 5 more minutes.`,
+    slippedReply: (tiny) => `Normal. Even pros miss reps, and being kind to yourself makes the next one more likely.\n\nSmaller: ${tiny}. Message me "reset" when you're ready.`,
     voice: "Tap or type for now — I can't read voice notes yet.",
     recap: (r, k) => `In your free days: ${r} reset${r === 1 ? "" : "s"}, ${k} move${k === 1 ? "" : "s"} kept.\n\n`,
     paywall: (monthly, yearly, recap = "") =>
@@ -118,18 +90,18 @@ const T = {
   ar: {
     welcome: "أنا Reset. عندما يمتلئ ذهنك ولا تستطيع البدء، راسلني: ثلاث ضغطات، وخطوة صغيرة، وانتهى الأمر.\n\nالأيام السبعة الأولى مجانية. سأرسل إليك تذكيرًا قصيرًا واحدًا كل يوم، في الساعة 9 صباحًا (بتوقيت دبي) في البداية، ثم في الساعة التي تتعثّر فيها عادةً. أرسل \"الوقت\" لتختار الساعة، أو \"إيقاف التذكير\" لإيقافه.",
     welcomeBack: "مرحبًا بعودتك إلى Reset. لقد استُخدمت التجربة المجانية سابقًا على هذا الرقم.",
-    askMind: "ما الذي يشغل ذهنك الآن؟",
-    askAvoid: "ما الذي تتجنبه؟",
-    askMove: "ما أصغر خطوة ممكنة؟ نفّذها خلال دقيقتين.",
+    askAvoid: "ما الذي تتجنبه الآن؟",
+    askFeel: "ما شعورك تجاهه؟",
+    askMove: "خطوة المحترفين: اختر واحدة ونفّذها خلال دقيقتين.",
     listButton: "اختر",
     typeOwn: "سأكتبها بنفسي",
     typeIt: "اكتبها في سطر واحد.",
-    go: (move) => `ابدأ الآن: ${move}.\n\nسأعود إليك بعد 5 دقائق.`,
-    followup: "مرّت 5 دقائق. هل أنجزتها؟",
+    go: (move, cue) => `${cue}\n\nابدأ الآن: ${move}. دقيقتان.\n\nسأعود إليك بعد 5 دقائق.`,
+    followup: (move) => (move ? `مرّت 5 دقائق. «${move}»: هل أنجزتها؟` : "مرّت 5 دقائق. هل أنجزتها؟"),
     stillDone: "أنجزتها",
-    slipped: "لم أنجزها",
-    doneReply: (n) => `أحسنت. هذه خطوتك رقم ${n} التي التزمت بها. راسلني متى شعرت بالتعثّر.`,
-    slippedReply: "هذه معلومة مفيدة، وليست فشلًا: كانت الخطوة أكبر من اللازم. اختر في المرة القادمة خطوة أصغر. راسلني متى شئت.",
+    slipped: "ليس بعد",
+    doneReply: (n) => `هذه جولة ناجحة: ${n} حتى الآن. الأبطال يراكمون الجولات.\n\nالزخم في صالحك؛ إن استطعت فواصل 5 دقائق أخرى.`,
+    slippedReply: (tiny) => `هذا طبيعي؛ حتى المحترفون يخفقون أحيانًا، والرفق بنفسك يجعل نجاح المرة القادمة أرجح.\n\nخطوة أصغر: ${tiny}. راسلني متى كنت مستعدًا.`,
     voice: "يُرجى الضغط على أحد الخيارات أو الكتابة؛ لا أستطيع قراءة الرسائل الصوتية حاليًا.",
     recap: (r, k) => `خلال أيامك المجانية: ${r} من جلسات Reset، و${k} من الخطوات أنجزتها.\n\n`,
     paywall: (monthly, yearly, recap = "") =>
@@ -193,4 +165,4 @@ const NUDGE_HOURS = [8, 10, 13, 16, 19, 21];
 const CALM_WORDS = ["calm", "relax", "breathe", "calm first", "هدوء", "استرخاء", "تنفس", "تنفّس", "لحظة هدوء"];
 const DELETE_WORDS = ["delete my data", "delete", "احذف بياناتي", "احذف"];
 
-module.exports = { OPTIONS, MOVES, PAY, movesFor, T, detectLang, CANCEL_WORDS, STOP_WORDS, HELP_WORDS, DELETE_WORDS, TIME_WORDS, NUDGE_HOURS, CALM_WORDS };
+module.exports = { M, movesFor, cueFor, tinyFor, T, detectLang, CANCEL_WORDS, STOP_WORDS, HELP_WORDS, DELETE_WORDS, TIME_WORDS, NUDGE_HOURS, CALM_WORDS };
