@@ -456,7 +456,7 @@ test("calm: 'calm' / 'هدوء' / Calm-first tap sends a calm picture + breathin
     const n = wa.sent.length;
     await handleInbound({ db, wa }, { phone: PHONE, msg: text(word), now: t0 });
     assert.equal(wa.sent[n].type, "image");
-    assert.ok(/\/calm-[1-3]\.png$/.test(wa.sent[n].args[0]), wa.sent[n].args[0]);
+    assert.ok(/\/calm-[1-5]\.jpg$/.test(wa.sent[n].args[0]), wa.sent[n].args[0]);
     assert.ok(wa.sent[n].args[1].includes(page));
     assert.equal(wa.sent[n + 1].type, "buttons");
     assert.equal(wa.sent[n + 1].args[1][0].id, "start");

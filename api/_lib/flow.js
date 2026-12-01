@@ -48,13 +48,13 @@ function usualHour(entries) {
 
 // The public site (calm minute page and calm pictures live there).
 const siteUrl = () => (process.env.SITE_URL || "https://reset-cjii.vercel.app").replace(/\/+$/, "");
-const CALM_PICS = 3; // public/calm-1.png … calm-3.png, rotated by day
+const CALM_PICS = 5; // public/calm-1.jpg … calm-5.jpg (nature scenes), rotated by day
 
 /** "Calm first": a calm picture + 3 breaths, a link to the full minute, then the reset button. */
 async function sendCalm(deps, user, now) {
   const t = T[user.lang];
   const page = `${siteUrl()}/?calm${user.lang === "ar" ? "&lang=ar" : ""}`;
-  const pic = `${siteUrl()}/calm-${(Math.floor(now.getTime() / DAY) % CALM_PICS) + 1}.png`;
+  const pic = `${siteUrl()}/calm-${(Math.floor(now.getTime() / DAY) % CALM_PICS) + 1}.jpg`;
   try {
     if (!deps.wa.image) throw new Error("no image sender");
     await deps.wa.image(user.phone, pic, t.calm(page));
