@@ -120,6 +120,52 @@ async function sendPaywall(deps, user, now) {
   const { monthly, yearly } = payLinks(user);
   await deps.wa.text(user.phone, T[user.lang].paywall(monthly, yearly, await recapLine(deps, user)));
   await deps.db.updateUser(user.phone, { paywall_sent_at: now.toISOString() });
+  await askNoPay(deps, user);
+}
+
+/*
+ * Two one-tap questions, each asked once per user, so validation answers land in the
+ * database instead of depending on someone chasing people on day 7.
+ * Column null = migrated and not asked yet; undefined = not migrated -> never ask.
+ * "asked" = sent, no answer yet. Never blocks the reset or the paywall.
+ */
+const PMF_ANSWERS = { very: "pmfVery", somewhat: "pmfSome", not: "pmfNot" };
+const NOPAY_ANSWERS = { price: "nopayPrice", unused: "nopayUnused", not_useful: "nopayNotUseful" };
+
+async function askOnce(deps, user, field, prefix, askKey, answers) {
+  try {
+    if (user[field] !== null) return false;
+    const t = T[user.lang];
+    await deps.db.updateUser(user.phone, { [field]: "asked" });
+    await deps.wa.buttons(user.phone, t[askKey], Object.entries(answers).map(([id, k]) => ({ id: `${prefix}:${id}`, title: t[k] })));
+    return true;
+  } catch (e) {
+    console.warn(`${field} question skipped (run 20261201_wa_answers.sql):`, e.message);
+    return false;
+  }
+}
+
+const askNoPay = (deps, user) =>
+  user.sub_status === "active" ? false : askOnce(deps, user, "nopay", "np", "nopayAsk", NOPAY_ANSWERS);
+
+/** Sean Ellis question: on trial day 5+, after 2+ resets, right after a kept move. */
+async function maybeAskPmf(deps, user, now) {
+  if (user.sub_status !== "trial" || !user.created_at || now - new Date(user.created_at) < 5 * DAY) return false;
+  try {
+    if ((await deps.db.pastAnswers(user.profile_id)).length < 2) return false;
+  } catch (e) {
+    return false;
+  }
+  return askOnce(deps, user, "pmf", "pmf", "pmfAsk", PMF_ANSWERS);
+}
+
+async function saveAnswer(deps, user, field, value) {
+  try {
+    await deps.db.updateUser(user.phone, { [field]: value });
+  } catch (e) {
+    console.warn(`${field} answer not saved:`, e.message);
+  }
+  return deps.wa.text(user.phone, T[user.lang].thanks);
 }
 
 async function answerFollowup(deps, user, entryId, answer, now) {
@@ -132,8 +178,10 @@ async function answerFollowup(deps, user, entryId, answer, now) {
   } else {
     await deps.wa.text(user.phone, t.slippedReply);
   }
-  // After the move, not during it: maybe move their reminder to their usual stuck hour.
-  await learnMoment(deps, user);
+  // After the move, not during it: maybe move their reminder to their usual stuck hour,
+  // and on trial day 5+ ask the one validation question (only after a kept move).
+  const moved = await learnMoment(deps, user);
+  if (answer === "confirmed" && !moved) await maybeAskPmf(deps, user, now);
 }
 
 /**
@@ -235,6 +283,14 @@ async function handleInbound(deps, { phone, name, msg, now = new Date() }) {
     return deps.wa.text(phone, user.sub_status === "active" && url ? t().stoppedPaid(url) : t().stopped);
   }
 
+  // One-tap answers to the two validation questions (work after the trial too).
+  if (msg.kind === "reply" && msg.id && msg.id.startsWith("pmf:") && PMF_ANSWERS[msg.id.slice(4)]) {
+    return saveAnswer(deps, user, "pmf", msg.id.slice(4));
+  }
+  if (msg.kind === "reply" && msg.id && msg.id.startsWith("np:") && NOPAY_ANSWERS[msg.id.slice(3)]) {
+    return saveAnswer(deps, user, "nopay", msg.id.slice(3));
+  }
+
   // 5-minute follow-up answer (works even after the trial ends: it's the user's own data).
   if (msg.kind === "reply" && msg.id && msg.id.startsWith("fu:")) {
     const [, answer, entryId] = msg.id.split(":");
@@ -297,14 +353,16 @@ async function handleInbound(deps, { phone, name, msg, now = new Date() }) {
  */
 async function learnMoment(deps, user) {
   try {
-    if (user.nudge_chosen !== false || user.nudge_hour === null || user.nudge_hour === undefined) return;
+    if (user.nudge_chosen !== false || user.nudge_hour === null || user.nudge_hour === undefined) return false;
     const h = usualHour(await deps.db.pastAnswers(user.profile_id));
-    if (h === null || h === user.nudge_hour) return;
+    if (h === null || h === user.nudge_hour) return false;
     await deps.db.updateUser(user.phone, { nudge_hour: h });
     await deps.wa.text(user.phone, T[user.lang].timeLearned(T[user.lang].hour(h)));
+    return true;
   } catch (e) {
     console.warn("smart moment skipped:", e.message);
   }
+  return false;
 }
 
 const MONTHS = {

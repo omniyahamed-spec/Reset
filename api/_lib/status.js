@@ -102,6 +102,20 @@ async function runStatus(env, deps, live = true) {
       checks.push(check("wa_users.ref column", false, `1. Supabase: run supabase/migrations/20261125_wa_ref.sql (${short(e)})`));
     }
     try {
+      // The bot's two one-tap questions (20261201_wa_answers.sql).
+      const ans = await deps.rest("wa_users?select=pmf,nopay");
+      const tally = (field, keys) => {
+        const asked = ans.filter((u) => u[field]).length;
+        if (!asked) return "not asked yet";
+        return keys.map((k) => `${k} ${ans.filter((u) => u[field] === k).length}`).join(" · ") + ` (asked ${asked})`;
+      };
+      funnel.if_reset_disappeared = tally("pmf", ["very", "somewhat", "not"]);
+      funnel.why_not_paying = tally("nopay", ["price", "unused", "not_useful"]);
+      checks.push(check("wa_users.pmf + nopay columns", true));
+    } catch (e) {
+      checks.push(check("wa_users.pmf + nopay columns", false, `1. Supabase: run supabase/migrations/20261201_wa_answers.sql (2 lines; until then the bot doesn't ask the day-5 and paywall questions) (${short(e)})`));
+    }
+    try {
       await deps.rest("wa_trial_used?select=phone_hash&limit=1");
       checks.push(check("Supabase table wa_trial_used", true));
     } catch (e) {
@@ -166,13 +180,13 @@ const short = (e) => String((e && e.message) || e).slice(0, 140);
 
 function summarize(checks, funnel, now) {
   const failing = checks.filter((c) => !c.ok);
-  const blocking = failing.filter((c) => !/^env (WHATSAPP_BUSINESS_ACCOUNT_ID|WHATSAPP_NUDGE_TEMPLATE)$/.test(c.name));
+  const blocking = failing.filter((c) => !/^(env (WHATSAPP_BUSINESS_ACCOUNT_ID|WHATSAPP_NUDGE_TEMPLATE)|wa_users\.pmf \+ nopay columns)$/.test(c.name));
   return {
     checked_at: now.toISOString(),
     ready_for_real_users: blocking.length === 0,
     done: checks.length - failing.length,
     total: checks.length,
-    next_step: failing[0] ? failing[0].fix : "All set: message the number from your phone, then send the recruiting messages.",
+    next_step: (blocking[0] || failing[0]) ? (blocking[0] || failing[0]).fix : "All set: message the number from your phone, then send the recruiting messages.",
     checks,
     funnel,
   };
