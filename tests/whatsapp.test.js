@@ -504,6 +504,68 @@ test("webhook: if the flow breaks, the person gets a 'try again' reply in their 
   assert.deepEqual(wa.sent.map((x) => x.args[0]), [SNAG.en, SNAG.ar]);
 });
 
+test("validation questions: day-5 'if Reset disappeared' after a kept move, once; answer saved; not before day 5 or before migration", async () => {
+  const db = memDb(), wa = recorder();
+  const d = { db, wa };
+  await handleInbound(d, { phone: PHONE, msg: text("hi"), now: t0 });
+  db.users.get(PHONE).created_at = t0.toISOString();
+  db.users.get(PHONE).pmf = null; // migrated
+  const pmfAsks = () => wa.sent.filter((m) => m.type === "buttons" && m.args[1][0].id.startsWith("pmf:"));
+  await fullReset(d, new Date(t0.getTime() + 1 * 864e5));
+  await fullReset(d, new Date(t0.getTime() + 2 * 864e5));
+  assert.equal(pmfAsks().length, 0, "not before day 5");
+  await fullReset(d, new Date(t0.getTime() + 5 * 864e5 + 3 * 3600e3));
+  assert.equal(pmfAsks().length, 1, "asked on day 5 after a kept move");
+  assert.deepEqual(pmfAsks()[0].args[1].map((b) => b.id), ["pmf:very", "pmf:somewhat", "pmf:not"]);
+  assert.ok(pmfAsks()[0].args[1].every((b) => b.title.length <= 20));
+  assert.equal(db.users.get(PHONE).pmf, "asked");
+  await fullReset(d, new Date(t0.getTime() + 6 * 864e5 + 3 * 3600e3));
+  assert.equal(pmfAsks().length, 1, "asked only once");
+  await handleInbound(d, { phone: PHONE, msg: tap("pmf:very"), now: new Date(t0.getTime() + 6 * 864e5 + 4 * 3600e3) });
+  assert.equal(db.users.get(PHONE).pmf, "very");
+  assert.equal(db.users.get(PHONE).state, "idle", "the answer doesn't start a reset");
+
+  // Not migrated (pmf undefined): never asked, reset still works.
+  const db2 = memDb(), wa2 = recorder();
+  await handleInbound({ db: db2, wa: wa2 }, { phone: PHONE, msg: text("hi"), now: t0 });
+  db2.users.get(PHONE).created_at = t0.toISOString();
+  for (const day of [1, 2, 5, 6]) await fullReset({ db: db2, wa: wa2 }, new Date(t0.getTime() + day * 864e5));
+  assert.equal(wa2.sent.filter((m) => m.type === "buttons" && m.args[1][0].id.startsWith("pmf:")).length, 0);
+  assert.equal(db2.entries.length, 4);
+});
+
+test("validation questions: paywall asks 'why not' once (Arabic too); tap after trial is saved, not paywalled", async () => {
+  process.env.PAY_LINK_MONTHLY = "https://buy.stripe.com/m";
+  const db = memDb(), wa = recorder();
+  const d = { db, wa };
+  await handleInbound(d, { phone: PHONE, msg: text("مرحبا"), now: t0 });
+  db.users.get(PHONE).nopay = null;
+  const after = new Date(t0.getTime() + 8 * 864e5);
+  await handleInbound(d, { phone: PHONE, msg: text("hi"), now: after });
+  const asks = () => wa.sent.filter((m) => m.type === "buttons" && m.args[1][0].id.startsWith("np:"));
+  assert.equal(asks().length, 1);
+  assert.match(asks()[0].args[0], /السبب/);
+  assert.ok(asks()[0].args[1].every((b) => b.title.length <= 20));
+  await handleInbound(d, { phone: PHONE, msg: text("hi"), now: new Date(after.getTime() + 2 * 3600e3) });
+  assert.equal(asks().length, 1, "asked only once even when the paywall repeats");
+  const n = wa.sent.length;
+  await handleInbound(d, { phone: PHONE, msg: tap("np:price"), now: new Date(after.getTime() + 2 * 3600e3 + 60e3) });
+  assert.equal(db.users.get(PHONE).nopay, "price");
+  assert.equal(wa.sent.length, n + 1);
+  assert.match(wa.sent[n].args[0], /شكرًا/);
+});
+
+test("status: validation answers tallied; missing columns don't block go-live", async () => {
+  const users = [{ pmf: "very" }, { pmf: "asked" }, { pmf: "not", nopay: "price" }, { nopay: "asked" }];
+  const r = await runStatus({ SUPABASE_SERVICE_ROLE_KEY: "k" }, { fetch: async () => ({ ok: true, json: async () => ({}) }), rest: async (p) => (p.startsWith("wa_users") ? users : []), now: t0 }, true);
+  assert.equal(r.funnel.if_reset_disappeared, "very 1 · somewhat 0 · not 1 (asked 3)");
+  assert.equal(r.funnel.why_not_paying, "price 1 · unused 0 · not_useful 0 (asked 2)");
+  const r2 = await runStatus({ SUPABASE_SERVICE_ROLE_KEY: "k" }, { fetch: async () => ({ ok: true, json: async () => ({}) }), rest: async (p) => { if (p.includes("pmf")) throw new Error("column pmf does not exist"); return []; }, now: t0 }, true);
+  const c = r2.checks.find((x) => x.name.startsWith("wa_users.pmf"));
+  assert.equal(c.ok, false);
+  assert.ok(!/20261201/.test(r2.next_step) || r2.checks.filter((x) => !x.ok).length === 1, "a missing optional column is never the headline next step");
+});
+
 (async () => {
   let failed = 0;
   for (const { name, fn } of tests) {
