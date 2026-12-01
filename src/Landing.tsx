@@ -6,6 +6,7 @@ import qrcode from "qrcode-generator";
 import { Privacy, Terms } from "./Legal";
 import { Calm } from "./Calm";
 import "./landing.css";
+import { TryReset } from "./TryReset";
 
 const C = {
   bg: "#F4F7F7",
@@ -40,7 +41,7 @@ export function pickLang(search: string, browser: string | undefined): Lang {
 }
 
 // Funnel events into the Google Analytics tag already in public/index.html.
-const track = (name: string, params: Record<string, string>) => {
+const track = (name: string, params: Record<string, string> = {}) => {
   try {
     (window as any).gtag?.("event", name, params);
   } catch {}
@@ -59,6 +60,7 @@ const COPY = {
   en: {
     switchTo: "العربية",
     kicker: "Made in the UAE · for busy days",
+    tryBtn: "Try a reset here first",
     h1a: "Stop circling.",
     h1b: "Take one small step.",
     noise: [["3", "unread from your manager"], ["", "Reply to Sara?"], ["!", "Report due today"], ["", "Gym — skipped again"], ["", "Call the bank"]],
@@ -122,6 +124,7 @@ const COPY = {
   ar: {
     switchTo: "English",
     kicker: "صُنع في الإمارات · للأيام المزدحمة",
+    tryBtn: "جرّب إعادة الضبط هنا أولًا",
     h1a: "توقّف عن الدوران حول المهمة.",
     h1b: "خذ خطوة صغيرة واحدة.",
     noise: [["3", "رسائل غير مقروءة من مديرك"], ["", "الرد على سارة؟"], ["!", "التقرير مطلوب اليوم"], ["", "النادي: تأجيل آخر"], ["", "الاتصال بالبنك"]],
@@ -390,7 +393,18 @@ export function Landing() {
                 {t.h1a} <em>{t.h1b}</em>
               </h1>
               <p className="rl-lead">{t.tagline} {t.lead}</p>
-              {cta(t.ctaTrial, "top")}
+              <div className="rl-hero-btns">
+                <button
+                  className="rl-try-hero"
+                  onClick={() => {
+                    window.dispatchEvent(new Event("rl-try"));
+                    document.getElementById("try")?.scrollIntoView({ behavior: "smooth", block: "center" });
+                  }}
+                >
+                  {t.tryBtn}
+                </button>
+                {cta(t.ctaTrial, "top")}
+              </div>
               <p className="rl-note">{t.noApp}</p>
               <div className="rl-noise" aria-hidden="true">
                 {t.noise.map(([b, line], i) => (
@@ -407,6 +421,13 @@ export function Landing() {
         </div>
         <Dusk className="rl-scene" />
       </header>
+
+      {/* Try it here: the real 3 taps, right on the page */}
+      <section className="rl-sec" style={{ paddingBottom: 0 }}>
+        <div className="rl-wrap" style={{ maxWidth: 560 }}>
+          <TryReset lang={lang} wa={wa} onTrack={track} />
+        </div>
+      </section>
 
       {/* Sound familiar */}
       <section className="rl-sec">
