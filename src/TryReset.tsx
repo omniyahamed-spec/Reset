@@ -15,11 +15,31 @@ const OPTIONS = {
     en: ["Starting", "A message", "A call", "A decision", "A hard task", "Resting"],
     ar: ["البدء", "رسالة", "مكالمة", "قرار", "مهمة صعبة", "الراحة"],
   },
-  move: {
-    en: ["Open it", "Send it", "2 min on it", "Write 1 line", "Make the call", "Step away 5 min"],
-    ar: ["افتحها", "أرسلها", "دقيقتان عليها", "اكتب سطرًا واحدًا", "أجرِ المكالمة", "ابتعد 5 دقائق"],
-  },
 } as const;
+
+// Keep in sync with MOVES / PAY / movesFor in api/_lib/copy.js (a test checks every title).
+const MOVES: Record<Lang, string[]>[] = [
+  { en: ["Do 2 min of it", "Write the next step", "10 min, then stop", "Block 25 min today", "Delegate it", "Drop it"],
+    ar: ["دقيقتان عليها فقط", "اكتب الخطوة التالية", "10 دقائق ثم توقّف", "خصّص 25 دقيقة اليوم", "فوّض المهمة", "ألغِ المهمة"] },
+  { en: ["Send it now", "Write the first line", "Reply in 2 lines", "Ask one question", "Delegate it", "Drop it"],
+    ar: ["أرسلها الآن", "اكتب السطر الأول", "ردّ في سطرين", "اطرح سؤالًا واحدًا", "فوّضها لغيرك", "تخلَّ عنها"] },
+  { en: ["Call now", 'Text "Can I call at 5?"', "Write 3 talking points", "Book a time today", "Ask someone to call", "Drop it"],
+    ar: ["اتصل الآن", "راسله: أتصل الساعة 5؟", "اكتب 3 نقاط للحديث", "حدّد موعدًا اليوم", "اطلب من غيرك الاتصال", "تخلَّ عنها"] },
+  { en: ["Pick default, go", "Pros/cons in 2 min", "Ask one person", "Decide by a set time", "Delegate it", "Drop it"],
+    ar: ["اختر الأرجح وامضِ", "مزايا وعيوب في دقيقتين", "استشر شخصًا واحدًا", "قرّر قبل موعد محدد", "فوّضه لغيرك", "تخلَّ عنه"] },
+  { en: ["Brain-dump 3 ideas", "Do the easiest part", "10 min, then stop", "Break into 3 steps", "Block 25 min today", "Delegate a part"],
+    ar: ["دوّن 3 أفكار سريعة", "ابدأ بالجزء الأسهل", "10 دقائق ثم توقّف", "قسّمها إلى 3 خطوات", "خصّص 25 دقيقة اليوم", "فوّض جزءًا منها"] },
+  { en: ["Step away 5 min", "Walk 10 min", "Phone away 15 min", "Water + 3 breaths", "Stop at the hour", "Plan tomorrow, close"],
+    ar: ["ابتعد 5 دقائق", "امشِ 10 دقائق", "أبعد الهاتف 15 دقيقة", "ماء و3 أنفاس", "توقّف عند رأس الساعة", "خطّط للغد وأغلق"] },
+];
+const PAY: Record<Lang, string> = { en: "Pay it now", ar: "ادفعها الآن" };
+
+function movesFor(lang: Lang, mind?: string, avoiding?: string): string[] {
+  const i = (OPTIONS.avoid[lang] as readonly string[]).indexOf(avoiding || "");
+  const list = [...(MOVES[i] || MOVES[0])[lang]];
+  if (mind === OPTIONS.mind[lang][2] && i !== 5) list.unshift(PAY[lang]);
+  return list;
+}
 
 const T = {
   en: {
@@ -62,7 +82,6 @@ const T = {
   },
 } as const;
 
-const KEYS = ["mind", "avoid", "move"] as const;
 const SECONDS = 120;
 
 export function TryReset({ lang, wa, onTrack }: { lang: Lang; wa: string; onTrack: (name: string, p?: Record<string, string>) => void }) {
@@ -148,7 +167,7 @@ export function TryReset({ lang, wa, onTrack }: { lang: Lang; wa: string; onTrac
           <h3 className="rl-try-q">{t.q[phase - 1]}</h3>
           {phase === 3 && smaller && <p className="rl-try-note">{t.smaller}</p>}
           <div className="rl-try-chips">
-            {OPTIONS[KEYS[phase - 1]][lang].map((o) => (
+            {(phase === 1 ? OPTIONS.mind[lang] : phase === 2 ? OPTIONS.avoid[lang] : movesFor(lang, picks[0], picks[1])).map((o) => (
               <button key={o} onClick={() => pick(o)} className={picks[phase - 1] === o ? "sel" : ""}>{o}</button>
             ))}
           </div>

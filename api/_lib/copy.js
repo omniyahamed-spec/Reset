@@ -10,11 +10,52 @@ const OPTIONS = {
     en: ["Starting", "A message", "A call", "A decision", "A hard task", "Resting"],
     ar: ["البدء", "رسالة", "مكالمة", "قرار", "مهمة صعبة", "الراحة"],
   },
+  // Default moves (used when what they avoid was typed, not tapped). Same as the "Starting" set.
   move: {
-    en: ["Open it", "Send it", "2 min on it", "Write 1 line", "Make the call", "Step away 5 min"],
-    ar: ["افتحها", "أرسلها", "دقيقتان عليها", "اكتب سطرًا واحدًا", "أجرِ المكالمة", "ابتعد 5 دقائق"],
+    en: ["Do 2 min of it", "Write the next step", "10 min, then stop", "Block 25 min today", "Delegate it", "Drop it"],
+    ar: ["دقيقتان عليها فقط", "اكتب الخطوة التالية", "10 دقائق ثم توقّف", "خصّص 25 دقيقة اليوم", "فوّض المهمة", "ألغِ المهمة"],
   },
 };
+
+// The smallest move depends on what they're avoiding (same order as OPTIONS.avoid).
+// Built on: next physical action (GTD), the 2-minute rule, do / schedule / delegate / drop
+// (Eisenhower), a set start time (implementation intentions), timeboxing, and a brain dump
+// to break a freeze. Every title fits WhatsApp's 24-character list limit.
+const MOVES = [
+  { // Starting
+    en: OPTIONS.move.en,
+    ar: OPTIONS.move.ar,
+  },
+  { // A message
+    en: ["Send it now", "Write the first line", "Reply in 2 lines", "Ask one question", "Delegate it", "Drop it"],
+    ar: ["أرسلها الآن", "اكتب السطر الأول", "ردّ في سطرين", "اطرح سؤالًا واحدًا", "فوّضها لغيرك", "تخلَّ عنها"],
+  },
+  { // A call
+    en: ["Call now", 'Text "Can I call at 5?"', "Write 3 talking points", "Book a time today", "Ask someone to call", "Drop it"],
+    ar: ["اتصل الآن", "راسله: أتصل الساعة 5؟", "اكتب 3 نقاط للحديث", "حدّد موعدًا اليوم", "اطلب من غيرك الاتصال", "تخلَّ عنها"],
+  },
+  { // A decision
+    en: ["Pick default, go", "Pros/cons in 2 min", "Ask one person", "Decide by a set time", "Delegate it", "Drop it"],
+    ar: ["اختر الأرجح وامضِ", "مزايا وعيوب في دقيقتين", "استشر شخصًا واحدًا", "قرّر قبل موعد محدد", "فوّضه لغيرك", "تخلَّ عنه"],
+  },
+  { // A hard task
+    en: ["Brain-dump 3 ideas", "Do the easiest part", "10 min, then stop", "Break into 3 steps", "Block 25 min today", "Delegate a part"],
+    ar: ["دوّن 3 أفكار سريعة", "ابدأ بالجزء الأسهل", "10 دقائق ثم توقّف", "قسّمها إلى 3 خطوات", "خصّص 25 دقيقة اليوم", "فوّض جزءًا منها"],
+  },
+  { // Resting
+    en: ["Step away 5 min", "Walk 10 min", "Phone away 15 min", "Water + 3 breaths", "Stop at the hour", "Plan tomorrow, close"],
+    ar: ["ابتعد 5 دقائق", "امشِ 10 دقائق", "أبعد الهاتف 15 دقيقة", "ماء و3 أنفاس", "توقّف عند رأس الساعة", "خطّط للغد وأغلق"],
+  },
+];
+const PAY = { en: "Pay it now", ar: "ادفعها الآن" };
+
+/** Move options for this reset: by what they avoid; "Pay it now" first when it's about money. */
+function movesFor(lang, draft = {}) {
+  const i = OPTIONS.avoid[lang].indexOf(draft.avoiding);
+  const list = [...(MOVES[i] || MOVES[0])[lang]];
+  if (draft.mind === OPTIONS.mind[lang][2] && i !== 5) list.unshift(PAY[lang]); // Money; not when resting
+  return list;
+}
 
 const T = {
   en: {
@@ -26,7 +67,7 @@ const T = {
     listButton: "Choose",
     typeOwn: "Type my own",
     typeIt: "Type it in one line.",
-    go: (move) => `Go. ${move} — now.\n\nI'll check in 5 minutes.`,
+    go: (move) => `Go: ${move}. Now.\n\nI'll check in 5 minutes.`,
     followup: "5 minutes. Is it still done?",
     stillDone: "Still done",
     slipped: "It slipped",
@@ -152,4 +193,4 @@ const NUDGE_HOURS = [8, 10, 13, 16, 19, 21];
 const CALM_WORDS = ["calm", "relax", "breathe", "calm first", "هدوء", "استرخاء", "تنفس", "تنفّس", "لحظة هدوء"];
 const DELETE_WORDS = ["delete my data", "delete", "احذف بياناتي", "احذف"];
 
-module.exports = { OPTIONS, T, detectLang, CANCEL_WORDS, STOP_WORDS, HELP_WORDS, DELETE_WORDS, TIME_WORDS, NUDGE_HOURS, CALM_WORDS };
+module.exports = { OPTIONS, MOVES, PAY, movesFor, T, detectLang, CANCEL_WORDS, STOP_WORDS, HELP_WORDS, DELETE_WORDS, TIME_WORDS, NUDGE_HOURS, CALM_WORDS };
