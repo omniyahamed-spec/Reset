@@ -215,3 +215,7 @@
 .rl[dir="rtl"] .rl-try-chips button.pro::after { content: "خطوة المحترفين"; letter-spacing: 0; }
 .rl-try-chips button.pro.sel { background: var(--teal); color: #fff; }
 .rl-try-chips button.pro.sel::after { color: #f6dcc4; }
+.rl-try-script { background: #fff8ef; border: 1px dashed rgba(217, 130, 74, 0.6); border-radius: 14px; padding: 10px 12px; margin: 4px 0 12px; text-align: start; }
+.rl-try-script-h { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); margin-bottom: 4px; }
+.rl-try-script-h button { font: inherit; font-weight: 700; font-size: 13px; border: 1px solid var(--teal); color: var(--teal); background: #fff; border-radius: 999px; padding: 4px 12px; cursor: pointer; }
+.rl-try-script pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font: 600 15px/1.5 inherit; font-family: inherit; color: var(--ink); }
