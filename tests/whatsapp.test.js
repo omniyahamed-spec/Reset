@@ -566,6 +566,37 @@ test("status: validation answers tallied; missing columns don't block go-live", 
   assert.ok(!/20261201/.test(r2.next_step) || r2.checks.filter((x) => !x.ok).length === 1, "a missing optional column is never the headline next step");
 });
 
+test("smallest move: options follow what they avoid; 'Pay it now' first for money; all fit WhatsApp; website has the same", async () => {
+  const { MOVES, PAY, movesFor, OPTIONS } = require("../api/_lib/copy");
+  const db = memDb(), wa = recorder(), d = { db, wa };
+  await handleInbound(d, { phone: PHONE, msg: text("hi"), now: t0 });
+  await handleInbound(d, { phone: PHONE, msg: tap("opt:Work"), now: t0 });
+  await handleInbound(d, { phone: PHONE, msg: tap("opt:A call"), now: t0 });
+  const rows = wa.sent[wa.sent.length - 1].args[2].map((r) => r.title);
+  assert.deepEqual(rows.slice(0, 6), MOVES[2].en);
+  assert.equal(rows[rows.length - 1], "Type my own");
+  await handleInbound(d, { phone: PHONE, msg: tap("opt:Call now"), now: t0 });
+  assert.equal(db.entries[0].move, "Call now");
+  assert.ok(wa.sent[wa.sent.length - 1].args[0].startsWith("Go: Call now. Now."));
+  // Money -> Pay it now first; typed "avoid" -> default set; resting never gets Pay
+  assert.equal(movesFor("en", { mind: "Money", avoiding: "A message" })[0], "Pay it now");
+  assert.equal(movesFor("ar", { mind: "المال", avoiding: "رسالة" })[0], PAY.ar);
+  assert.deepEqual(movesFor("en", { mind: "Work", avoiding: "my tax form" }), OPTIONS.move.en);
+  assert.equal(movesFor("en", { mind: "Money", avoiding: "Resting" })[0], "Step away 5 min");
+  // every title fits a WhatsApp list row (24) and a full list fits 10 rows (2 learned + 7 + type)
+  const src = require("fs").readFileSync(require("path").join(__dirname, "../src/TryReset.tsx"), "utf8");
+  for (const set of [...MOVES, { en: [PAY.en], ar: [PAY.ar] }]) {
+    for (const lang of ["en", "ar"]) {
+      assert.equal(set[lang].length <= 6, true);
+      for (const m of set[lang]) {
+        assert.ok([...m].length <= 24, `too long for WhatsApp: ${m}`);
+        assert.ok(src.includes(JSON.stringify(m).slice(1, -1)) || src.includes(m), `website missing: ${m}`);
+      }
+    }
+  }
+  assert.equal(MOVES.length, OPTIONS.avoid.en.length);
+});
+
 (async () => {
   let failed = 0;
   for (const { name, fn } of tests) {

@@ -1,7 +1,7 @@
 // The Reset conversation on WhatsApp. Pure logic: all I/O goes through deps
 // ({ db, wa }) so it can be tested without Meta, Stripe or Supabase.
 const crypto = require("crypto");
-const { OPTIONS, T, detectLang, CANCEL_WORDS, STOP_WORDS, HELP_WORDS, DELETE_WORDS, TIME_WORDS, NUDGE_HOURS, CALM_WORDS } = require("./copy");
+const { OPTIONS, movesFor, T, detectLang, CANCEL_WORDS, STOP_WORDS, HELP_WORDS, DELETE_WORDS, TIME_WORDS, NUDGE_HOURS, CALM_WORDS } = require("./copy");
 
 const TRIAL_DAYS = 7;
 const FOLLOWUP_MIN = 5;
@@ -91,7 +91,7 @@ const PROMPT = { ask_mind: "askMind", ask_avoid: "askAvoid", ask_move: "askMove"
 async function sendStep(deps, user, state) {
   const t = T[user.lang];
   const { key, field } = STEP[state];
-  const defaults = OPTIONS[key][user.lang];
+  const defaults = key === "move" ? movesFor(user.lang, user.draft || {}) : OPTIONS[key][user.lang];
   const past = (await deps.db.pastAnswers(user.profile_id)).map((e) => e[field]);
   const rows = [...learned(past, defaults), ...defaults].map((v) => ({ id: `opt:${v}`, title: v }));
   rows.push({ id: "type", title: t.typeOwn });
