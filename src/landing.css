@@ -174,3 +174,37 @@
   .rl-noise { height: auto; }
   .rl-step { position: static; display: inline-block; transform: none; margin-top: 8px; }
 }
+
+/* ---------- Try it here ---------- */
+.rl-hero-btns { display: grid; gap: 10px; }
+.rl-try-hero { font: inherit; font-weight: 700; font-size: 17px; border-radius: 16px; padding: 15px 20px; cursor: pointer; background: #fffaf3; color: var(--teal); border: 2px solid var(--teal); }
+.rl-try-hero:hover { background: #fff; }
+.rl-try { background: var(--card); border: 1px solid var(--line); border-radius: 26px; padding: 22px 20px; box-shadow: 0 24px 48px -32px rgba(27, 42, 47, 0.45); scroll-margin-top: 20px; }
+.rl-try-body { animation: rl-in 0.35s ease both; }
+.rl-try-sub { color: var(--sub); font-size: 15px; line-height: 1.55; margin: 0 0 14px; }
+.rl-try-main { display: block; width: 100%; font: inherit; font-weight: 700; font-size: 17px; border: 0; border-radius: 16px; padding: 15px 18px; background: var(--amber); color: #fff; cursor: pointer; box-shadow: 0 10px 22px -12px rgba(217, 130, 74, 0.9); }
+.rl-try-main:hover { filter: brightness(1.04); }
+.rl-try-ghost { display: block; width: 100%; font: inherit; font-weight: 700; font-size: 15px; border-radius: 14px; padding: 12px 16px; background: transparent; color: var(--teal); border: 1px solid rgba(35, 72, 76, 0.35); cursor: pointer; }
+.rl-try-breath { width: 70px; height: 70px; margin: 8px auto 6px; border-radius: 50%; background: radial-gradient(circle, var(--amber-soft), rgba(246, 220, 196, 0)); border: 2px solid var(--amber-soft); animation: rl-breathe 8s ease-in-out infinite; }
+.rl-try-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+.rl-try-back { background: none; border: 0; font: inherit; color: var(--muted); cursor: pointer; padding: 4px 0; font-size: 14px; }
+.rl[dir="rtl"] .rl-try-back { transform: none; }
+.rl-try-dots { display: flex; gap: 6px; }
+.rl-try-dots i { width: 22px; height: 6px; border-radius: 3px; background: rgba(35, 72, 76, 0.15); display: block; }
+.rl-try-dots i.on { background: var(--teal); }
+.rl-try-trail { display: flex; justify-content: space-between; gap: 10px; font-size: 13px; color: var(--muted); padding: 6px 0; border-bottom: 1px dashed var(--line); }
+.rl-try-trail b { color: var(--teal); }
+.rl-try-q { font-family: var(--display); font-size: 24px; font-weight: 600; line-height: 1.25; margin: 14px 0 12px; }
+.rl-try-go .rl-try-q { text-align: center; font-size: 30px; }
+.rl-try-note { background: var(--amber-soft); color: #7a3f18; border-radius: 12px; padding: 8px 12px; font-size: 14px; margin: 0 0 12px; }
+.rl-try-chips { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.rl-try-chips button { font: inherit; font-weight: 700; font-size: 15px; text-align: start; padding: 13px 14px; border-radius: 14px; border: 1px solid var(--line); background: #fbf6ee; color: var(--ink); cursor: pointer; transition: transform 0.12s ease, background 0.12s ease; }
+.rl-try-chips button:hover { background: #fff; border-color: var(--teal); transform: translateY(-1px); }
+.rl-try-chips button.sel { background: var(--teal); color: #fff; }
+.rl-try-move { width: fit-content; margin: 0 auto; background: var(--teal); color: #fff; font-weight: 700; border-radius: 999px; padding: 8px 16px; }
+.rl-try-row { display: grid; grid-template-columns: 2fr 1fr; gap: 10px; }
+.rl-try-check { width: 56px; height: 56px; margin: 0 auto 4px; border-radius: 50%; display: grid; place-items: center; background: var(--teal); color: #fff; font-size: 26px; font-weight: 800; animation: rl-glow 3s ease-in-out infinite; }
+@media (min-width: 900px) {
+  .rl-hero-btns { grid-template-columns: auto auto; justify-content: start; }
+  .rl-try { padding: 30px; }
+}
