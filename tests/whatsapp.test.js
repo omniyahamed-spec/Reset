@@ -595,7 +595,8 @@ test("area moves: area → feeling → that area's own top 4, pro move first; cu
   assert.equal(movesFor("en", { avoiding: "Money", mind: "Tired" })[0], "Set up one auto-pay");
   assert.equal(movesFor("en", { avoiding: "A call", mind: "Anxious" })[0], 'Text "Can I call at 5?"');
   assert.equal(movesFor("ar", { avoiding: "قرار", mind: "متردّد" })[0], "اكتب 3 خيارات واختر 1");
-  assert.deepEqual(movesFor("en", { avoiding: "my tax form", mind: "meh" }), M.moves[1].en, "typed area → work-task moves");
+  assert.deepEqual(movesFor("en", { avoiding: "the thing with Omar", mind: "hmm" }), M.moves[1].en, "unplaceable typed text → work-task moves");
+  assert.equal(movesFor("en", { avoiding: "my tax form", mind: "meh" })[0], M.moves[0].en[M.proIdx[0][3]], "typed → Money × Bored pro move");
 
   // own timer: a 10-minute move checks in at 10, not before; calendar moves say so; Arabic counts right
   const db3 = memDb(), wa3 = recorder(), d3 = { db: db3, wa: wa3 };
@@ -676,6 +677,69 @@ test("overdue reply: copy-ready script, finish early with Done ✓, 'Something e
   assert.equal(M.scripts["اكتب السطر الأول"], "مرحبًا ___، أدين لك بتحديث بشأن ___. سيصلك قبل ___.");
   assert.equal(timingFor(M.blockers[2].move.en).plan, true);
   M.blockers.forEach((b) => ["en", "ar"].forEach((l) => { assert.ok([...b.label[l]].length <= 24); assert.ok([...b.move[l]].length <= 24); }));
+});
+
+test("type-or-tap: typed words find the area and the feeling (EN + formal AR), earliest keyword wins", async () => {
+  const { areaOf, feelingOf } = require("../api/_lib/match");
+  const M = require("../api/_lib/moves.json");
+  const area = (s) => areaOf(M.tasks, s);
+  const feel = (s) => feelingOf(M.feelings, s);
+  const cases = [
+    ["call the bank about my card", 3], ["email my boss the report", 2], ["pay the DEWA bill", 0], ["renew my Emirates ID", 6],
+    ["should I take the job offer", 4], ["book the dentist", 5], ["text my mum back", 2], ["the quarterly report", 1],
+    ["sleep earlier tonight", 8], ["visit my parents", 7], ["get back to Ahmed", 2],
+    ["أتصل بالبنك", 3], ["الرد على بريد المدير", 2], ["دفع فاتورة الكهرباء", 0], ["تجديد الهوية", 6], ["زيارة طبيب الأسنان", 5],
+    ["التقرير الشهري", 1], ["اتخاذ قرار الوظيفة", 4], ["زيارة والدتي", 7],
+    ["hi", -1], ["Reset", -1], ["ابدأ Reset", -1], ["thanks", -1], ["شكرا", -1], ["taxi to the airport", -1], ["restaurant", -1],
+    ["Money", 0], ["العائلة والناس", 7],
+  ];
+  for (const [s, i] of cases) assert.equal(area(s), i, s);
+  const feels = [["stressed", 0], ["kind of scared", 1], ["not sure where to start", 2], ["meh", 3], ["exhausted", 4],
+    ["it has to be perfect", 5], ["قلقة", 1], ["مُتعَبة جدًا", 4], ["لا أعرف من أين أبدأ", 2], ["ok", -1], ["Want it perfect", 5]];
+  for (const [s, i] of feels) assert.equal(feel(s), i, s);
+});
+
+test("type-or-tap: a typed task skips the area list, echoes their words, and typed feelings get the right pro move + cue", async () => {
+  const M = require("../api/_lib/moves.json");
+  const { T, timingFor } = require("../api/_lib/copy");
+  // brand-new user who opens with the task itself
+  const db = memDb(), wa = recorder(), d = { db, wa };
+  await handleInbound(d, { phone: PHONE, msg: text("I need to call the bank about my card"), now: t0 });
+  let u = db.users.get(PHONE);
+  assert.equal(u.state, "ask_feel");
+  assert.equal(u.draft.avoiding, "I need to call the bank about my card");
+  const feelList = wa.sent.filter((m) => m.type === "list").pop();
+  assert.ok(feelList.args[0].includes("call the bank"), "echoes their words");
+  assert.ok(feelList.args[2].some((r) => r.title === "Anxious"));
+  await handleInbound(d, { phone: PHONE, msg: tap("type"), now: t0 });
+  await handleInbound(d, { phone: PHONE, msg: text("honestly a bit nervous"), now: t0 });
+  const moveList = wa.sent.filter((m) => m.type === "list").pop();
+  const pro = M.moves[3].en[M.proIdx[3][1]];
+  assert.equal(moveList.args[2][0].title, pro, "call × anxious pro move first");
+  await handleInbound(d, { phone: PHONE, msg: tap(`opt:${pro}`), now: t0 });
+  assert.equal(db.entries.length, 1);
+  assert.equal(db.entries[0].avoiding, "I need to call the bank about my card");
+  const go = wa.sent.filter((m) => m.type === "text" || m.type === "buttons").map((m) => JSON.stringify(m.args)).join(" ");
+  assert.ok(go.includes(JSON.stringify(M.cues[1].en).slice(1, 20)), "anxious cue, not the default");
+  assert.equal(new Date(db.users.get(PHONE).followup_due_at) - t0, timingFor(pro).min * 60e3);
+
+  // returning user, idle, types in formal Arabic
+  const db2 = memDb(), wa2 = recorder(), d2 = { db: db2, wa: wa2 };
+  await handleInbound(d2, { phone: PHONE, msg: text("مرحبا"), now: t0 });
+  assert.equal(db2.users.get(PHONE).state, "ask_avoid", "a greeting still gets the list");
+  await db2.updateUser(PHONE, { state: "idle", draft: {} });
+  await handleInbound(d2, { phone: PHONE, msg: text("تجديد الهوية"), now: t0 });
+  u = db2.users.get(PHONE);
+  assert.equal(u.state, "ask_feel");
+  assert.ok(wa2.sent.pop().args[0].startsWith("«تجديد الهوية»"));
+
+  // commands still win over keywords; prefill + ref still lands on the list
+  const db3 = memDb(), wa3 = recorder(), d3 = { db: db3, wa: wa3 };
+  await handleInbound(d3, { phone: PHONE, msg: text("Reset [sara]"), now: t0 });
+  assert.equal(db3.users.get(PHONE).state, "ask_avoid");
+  await db3.updateUser(PHONE, { state: "idle" });
+  await handleInbound(d3, { phone: PHONE, msg: text("time"), now: t0 });
+  assert.notEqual(db3.users.get(PHONE).state, "ask_feel");
 });
 
 (async () => {

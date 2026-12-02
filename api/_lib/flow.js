@@ -1,7 +1,7 @@
 // The Reset conversation on WhatsApp. Pure logic: all I/O goes through deps
 // ({ db, wa }) so it can be tested without Meta, Stripe or Supabase.
 const crypto = require("crypto");
-const { M, movesFor, cueFor, tinyFor, timingFor, scriptFor, T, detectLang, CANCEL_WORDS, STOP_WORDS, HELP_WORDS, DELETE_WORDS, TIME_WORDS, NUDGE_HOURS, CALM_WORDS } = require("./copy");
+const { M, areaOf, movesFor, cueFor, tinyFor, timingFor, scriptFor, T, detectLang, CANCEL_WORDS, STOP_WORDS, HELP_WORDS, DELETE_WORDS, TIME_WORDS, NUDGE_HOURS, CALM_WORDS } = require("./copy");
 
 const TRIAL_DAYS = 7;
 const DAY = 24 * 60 * 60 * 1000;
@@ -98,7 +98,25 @@ async function sendStep(deps, user, state) {
   const room = Math.max(0, 9 - defaults.length);
   const rows = [...learned(past, defaults).slice(0, room), ...defaults].map((v) => ({ id: `opt:${v}`, title: v }));
   rows.push({ id: "type", title: t.typeOwn });
-  await deps.wa.list(user.phone, t[PROMPT[state]], t.listButton, rows);
+  // Typed what they avoid → echo their words back, so they know it landed.
+  const typed = key === "feel" && user.draft && user.draft.avoiding && !M.tasks[user.lang].includes(user.draft.avoiding);
+  const body = typed ? t.askFeelTyped(shorten(user.draft.avoiding)) : t[PROMPT[state]];
+  await deps.wa.list(user.phone, body, t.listButton, rows);
+}
+
+const shorten = (s, n = 60) => (s.length > n ? `${s.slice(0, n - 1).trim()}…` : s);
+
+/**
+ * Type-or-tap: a message that names a thing they avoid ("call the bank", "تجديد الهوية")
+ * skips the area list and goes straight to "how does it feel?". Greetings, the landing
+ * prefill and anything we can't place still get the list.
+ */
+async function startFromText(deps, user, text) {
+  const what = text.replace(/\[[A-Za-z0-9_-]{1,24}\]/, "").trim();
+  if (!what || areaOf(M.tasks, what) < 0) return false;
+  user = await deps.db.updateUser(user.phone, { state: "ask_feel", draft: { avoiding: what.slice(0, 120) } });
+  await sendStep(deps, user, "ask_feel");
+  return true;
 }
 
 async function startReset(deps, user) {
@@ -260,6 +278,7 @@ async function handleInbound(deps, { phone, name, msg, now = new Date() }) {
     }
     await deps.wa.text(phone, T[user.lang].welcome);
     if (msg.kind === "voice") await deps.wa.text(phone, T[user.lang].voice);
+    if (msg.kind === "text" && (await startFromText(deps, user, text))) return;
     return startReset(deps, user);
   }
 
@@ -358,6 +377,7 @@ async function handleInbound(deps, { phone, name, msg, now = new Date() }) {
   if (CALM_WORDS.includes(lower) || (msg.kind === "reply" && msg.id === "calm")) return sendCalm(deps, user, now);
 
   const step = STEP[user.state];
+  if (!step && msg.kind === "text" && (await startFromText(deps, user, text))) return;
   if (!step || (msg.kind === "reply" && msg.id === "start")) return startReset(deps, user);
 
   if (msg.kind === "reply" && msg.id === "type") return deps.wa.text(phone, t().typeIt);

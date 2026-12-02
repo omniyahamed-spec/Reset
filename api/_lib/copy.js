@@ -9,13 +9,15 @@
 //   fast reversible decisions, sprint intervals, energy management, ship-then-improve;
 //   plus next physical action (GTD), the 2-minute rule, do / schedule / delegate / drop.
 const M = require("./moves.json");
+const { areaOf, feelingOf } = require("./match");
 
 /** Options for the move step: the pro move for this task × feeling first, then the task's moves. */
-// Typed (untapped) answers fall back to the "A work task" moves.
+// Typed answers are matched to an area / feeling by keywords (match.js);
+// if nothing matches they fall back to the "A work task" moves.
 const DEFAULT_AREA = 1;
 function movesFor(lang, draft = {}) {
-  const ti = M.tasks[lang].indexOf(draft.avoiding);
-  const fi = M.feelings[lang].indexOf(draft.mind);
+  const ti = areaOf(M.tasks, draft.avoiding);
+  const fi = feelingOf(M.feelings, draft.mind);
   const base = (M.moves[ti] || M.moves[DEFAULT_AREA])[lang];
   const pro = ti >= 0 && fi >= 0 ? base[M.proIdx[ti][fi]] : null;
   return pro ? [pro, ...base.filter((m) => m !== pro)] : [...base];
@@ -30,12 +32,12 @@ const scriptFor = (move) => ((M.scripts || {})[move]) || null;
 
 /** The coaching line for the feeling they named. */
 const cueFor = (lang, feeling) => {
-  const fi = M.feelings[lang].indexOf(feeling);
+  const fi = feelingOf(M.feelings, feeling);
   return (fi >= 0 ? M.cues[fi] : M.cueDefault)[lang];
 };
 /** An even smaller move after a slip, by task. */
 const tinyFor = (lang, task) => {
-  const ti = M.tasks[lang].indexOf(task);
+  const ti = areaOf(M.tasks, task);
   return (M.tiny[ti] || M.tiny[DEFAULT_AREA])[lang];
 };
 
@@ -43,8 +45,9 @@ const T = {
   en: {
     welcome: "I'm Reset. When your head is full and you can't start, message me. Three taps, one small move, done.\n\nYour first 7 days are free. I'll send one short reminder a day, at 9 AM (Dubai time) to begin with, then at the hour you usually get stuck. Reply \"time\" to choose the hour, or \"no reminders\" to turn it off.",
     welcomeBack: "Welcome back to Reset. Your free trial was already used on this number.",
-    askAvoid: "What are you avoiding right now?",
+    askAvoid: "What are you avoiding right now? Pick one, or just type it (e.g. \"call the bank\").",
     askFeel: "How does it feel?",
+    askFeelTyped: (what) => `"${what}". How does it feel?`,
     askMove: "The pro move. Pick one and start right away.",
     listButton: "Choose",
     typeOwn: "Type my own",
@@ -110,8 +113,9 @@ const T = {
   ar: {
     welcome: "أنا Reset. عندما يمتلئ ذهنك ولا تستطيع البدء، راسلني: ثلاث ضغطات، وخطوة صغيرة، وانتهى الأمر.\n\nالأيام السبعة الأولى مجانية. سأرسل إليك تذكيرًا قصيرًا واحدًا كل يوم، في الساعة 9 صباحًا (بتوقيت دبي) في البداية، ثم في الساعة التي تتعثّر فيها عادةً. أرسل \"الوقت\" لتختار الساعة، أو \"إيقاف التذكير\" لإيقافه.",
     welcomeBack: "مرحبًا بعودتك إلى Reset. لقد استُخدمت التجربة المجانية سابقًا على هذا الرقم.",
-    askAvoid: "ما الذي تتجنبه الآن؟",
+    askAvoid: "ما الذي تتجنبه الآن؟ اختر من القائمة، أو اكتبه بكلماتك (مثل: «الاتصال بالبنك»).",
     askFeel: "ما شعورك تجاهه؟",
+    askFeelTyped: (what) => `«${what}». ما شعورك تجاهه؟`,
     askMove: "خطوة المحترفين: اختر واحدة وابدأ فورًا.",
     listButton: "اختر",
     typeOwn: "سأكتبها بنفسي",
@@ -195,4 +199,4 @@ const NUDGE_HOURS = [8, 10, 13, 16, 19, 21];
 const CALM_WORDS = ["calm", "relax", "breathe", "calm first", "هدوء", "استرخاء", "تنفس", "تنفّس", "لحظة هدوء"];
 const DELETE_WORDS = ["delete my data", "delete", "احذف بياناتي", "احذف"];
 
-module.exports = { M, movesFor, cueFor, tinyFor, timingFor, scriptFor, arMin, T, detectLang, CANCEL_WORDS, STOP_WORDS, HELP_WORDS, DELETE_WORDS, TIME_WORDS, NUDGE_HOURS, CALM_WORDS };
+module.exports = { M, areaOf, movesFor, cueFor, tinyFor, timingFor, scriptFor, arMin, T, detectLang, CANCEL_WORDS, STOP_WORDS, HELP_WORDS, DELETE_WORDS, TIME_WORDS, NUDGE_HOURS, CALM_WORDS };
