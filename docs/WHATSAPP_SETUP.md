@@ -68,6 +68,15 @@ Without them Reset still works; it just can't reach people who've been quiet for
 ## 5. Test
 Send "hi" to the number from your phone. You should get the welcome and the first question.
 
+### 5b. Money test (5 minutes, do it once before sending Reset to anyone)
+Nobody can be your first payer until this has worked once. You don't need to wait 7 days: "plans" works during the trial.
+1. In your Reset chat send **plans** (Arabic: **اشتراك**). You get both Payment Links; each ends in `client_reference_id=wa_…`. If you see "(link coming soon)", `PAY_LINK_MONTHLY` / `PAY_LINK_YEARLY` aren't set in Vercel.
+2. Tap the 29 AED / month link and pay with your own card (live mode, a real 29 AED).
+3. Within a minute the bot says **"You're in. Reset is yours."** No message? Stripe → Developers → Webhooks → your endpoint → the latest `checkout.session.completed`: 400 = wrong `STRIPE_WEBHOOK_SECRET` (must start `whsec_`), 404 = wrong URL; "unknown-user" in the response = the link lost `client_reference_id`.
+4. `/api/status?key=…` now shows **Paying: 1**.
+5. Undo: Stripe → Payments → the 29 AED → Refund; then Customers → you → cancel the subscription now. The bot says "Your Reset subscription has ended." (Stripe keeps its processing fee on refunds, about AED 1–2.)
+6. Send **plans** again: you get the links again, so a lapsed user can come back.
+
 ## 6. Check everything in one place
 Open `https://reset-cjii.vercel.app/api/status?key=CRON_SECRET_HERE` (your CRON_SECRET).
 - Green/red list of every step, with the exact fix for anything red, and "Next:" at the top.
