@@ -1,7 +1,7 @@
 // The Reset conversation on WhatsApp. Pure logic: all I/O goes through deps
 // ({ db, wa }) so it can be tested without Meta, Stripe or Supabase.
 const crypto = require("crypto");
-const { M, areaOf, movesFor, cueFor, tinyFor, timingFor, scriptFor, T, detectLang, CANCEL_WORDS, STOP_WORDS, HELP_WORDS, DELETE_WORDS, TIME_WORDS, NUDGE_HOURS, CALM_WORDS } = require("./copy");
+const { M, areaOf, movesFor, cueFor, tinyFor, timingFor, scriptFor, T, detectLang, CANCEL_WORDS, STOP_WORDS, HELP_WORDS, DELETE_WORDS, TIME_WORDS, NUDGE_HOURS, CALM_WORDS, PLAN_WORDS } = require("./copy");
 
 const TRIAL_DAYS = 7;
 const DAY = 24 * 60 * 60 * 1000;
@@ -362,8 +362,8 @@ async function handleInbound(deps, { phone, name, msg, now = new Date() }) {
 
   if (msg.kind === "voice") return deps.wa.text(phone, t().voice);
 
-  // "See plans" tap on the trial-ending template.
-  if (msg.kind === "reply" && msg.id === "plans") {
+  // "See plans" tap on the trial-ending template, or "plans" / "اشتراك" typed any time.
+  if ((msg.kind === "reply" && msg.id === "plans") || PLAN_WORDS.includes(lower)) {
     if (user.sub_status === "active") return deps.wa.text(phone, t().activated);
     if (entitled(user, now)) {
       const { monthly, yearly } = payLinks(user);
@@ -513,6 +513,8 @@ async function applyStripeEvent(deps, event) {
     if (!o.client_reference_id) return "no-reference";
     const user = await deps.db.getUserByProfile(o.client_reference_id);
     if (!user) return "unknown-user";
+    // Stripe retries deliveries: don't send "You're in" twice for the same subscription.
+    if (user.sub_status === "active" && o.subscription && user.stripe_subscription_id === o.subscription) return "unchanged";
     await deps.db.updateUser(user.phone, {
       sub_status: "active",
       stripe_customer_id: o.customer || null,

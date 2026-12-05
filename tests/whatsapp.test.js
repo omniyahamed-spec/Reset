@@ -158,6 +158,53 @@ test("Stripe checkout unlocks, subscription deleted locks", async () => {
   assert.equal(await applyStripeEvent(d, { type: "customer.subscription.deleted", data: { object: { id: "sub_1", status: "canceled" } } }), "canceled");
 });
 
+test("'plans' / 'اشتراك' sends the pay links any time: during the trial, after it, and not as a task", async () => {
+  process.env.PAY_LINK_MONTHLY = "https://buy.stripe.com/m";
+  process.env.PAY_LINK_YEARLY = "https://buy.stripe.com/y";
+  const db = memDb(), wa = recorder();
+  const d = { db, wa };
+  await handleInbound(d, { phone: PHONE, msg: text("hi"), now: t0 });
+  const pid = db.users.get(PHONE).profile_id;
+  let n = wa.sent.length;
+  await handleInbound(d, { phone: PHONE, msg: text("Plans"), now: t0 });
+  assert.equal(wa.sent.length, n + 1);
+  assert.ok(wa.sent[n].args[0].includes("trial is still on"));
+  assert.ok(wa.sent[n].args[0].includes("https://buy.stripe.com/m?client_reference_id=" + pid));
+  assert.ok(wa.sent[n].args[0].includes("https://buy.stripe.com/y?client_reference_id=" + pid));
+  await handleInbound(d, { phone: PHONE, msg: text("عربي"), now: t0 });
+  n = wa.sent.length;
+  await handleInbound(d, { phone: PHONE, msg: text("اشتراك"), now: t0 });
+  assert.ok(wa.sent[n].args[0].includes("تجربتك المجانية ما زالت سارية"));
+  // After the trial it's the paywall.
+  n = wa.sent.length;
+  await handleInbound(d, { phone: PHONE, msg: text("subscribe"), now: new Date(t0.getTime() + 8 * 864e5) });
+  assert.ok(wa.sent[n].args[0].includes("انتهت أيامك المجانية"));
+  // Paid: no links, just confirmation.
+  await applyStripeEvent(d, { type: "checkout.session.completed", data: { object: { client_reference_id: pid, customer: "cus_1", subscription: "sub_1" } } });
+  n = wa.sent.length;
+  await handleInbound(d, { phone: PHONE, msg: text("plans"), now: t0 });
+  assert.ok(!wa.sent[n].args[0].includes("buy.stripe.com"));
+  // Help lists it in both languages.
+  n = wa.sent.length;
+  await handleInbound(d, { phone: PHONE, msg: text("help"), now: t0 });
+  assert.ok(wa.sent[n].args[0].includes("اشتراك"));
+});
+
+test("a retried checkout.session.completed doesn't send 'You're in' twice", async () => {
+  const db = memDb(), wa = recorder();
+  const d = { db, wa };
+  await handleInbound(d, { phone: PHONE, msg: text("hi"), now: t0 });
+  const pid = db.users.get(PHONE).profile_id;
+  const ev = { type: "checkout.session.completed", data: { object: { client_reference_id: pid, customer: "cus_1", subscription: "sub_1" } } };
+  const n = wa.sent.length;
+  assert.equal(await applyStripeEvent(d, ev), "activated");
+  assert.equal(await applyStripeEvent(d, ev), "unchanged");
+  assert.equal(wa.sent.length, n + 1);
+  // A new subscription later (re-subscribe) still activates.
+  await applyStripeEvent(d, { type: "customer.subscription.deleted", data: { object: { id: "sub_1", status: "canceled" } } });
+  assert.equal(await applyStripeEvent(d, { ...ev, data: { object: { ...ev.data.object, subscription: "sub_2" } } }), "activated");
+});
+
 test("delete my data: confirm erases everything; re-joining gets no second trial", async () => {
   const db = memDb(), wa = recorder();
   const d = { db, wa };
