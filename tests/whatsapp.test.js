@@ -345,6 +345,27 @@ test("status: fully set up -> ready, funnel counts, never leaks secrets or phone
   for (const leak of ["ZZLEAK", "971500000001", "whsec_x"]) assert.ok(!out.includes(leak), `leaked ${leak}`);
 });
 
+test("status: WhatsApp rows must be server-only; skipped with no users", async () => {
+  const env = { SUPABASE_SERVICE_ROLE_KEY: "srk", REACT_APP_SUPABASE_URL: "https://x.supabase.co/", REACT_APP_SUPABASE_ANON_KEY: "anon" };
+  const name = "WhatsApp answers are private";
+  const run = async (reply, users = [{ phone: "971500000001", sub_status: "trial" }]) => {
+    const calls = [];
+    const fetchFn = async (url, opts) => { calls.push({ url, opts }); return reply(url); };
+    const r = await runStatus(env, { fetch: fetchFn, rest: async (p) => (p.startsWith("wa_users") ? users : []) }, true);
+    return { c: r.checks.find((x) => x.name === name), calls };
+  };
+  const ok = (rows) => ({ ok: true, status: 200, json: async () => rows });
+  const open = await run((u) => ok(u.includes("/profiles?") ? [{ id: "wa_1" }] : [])); // names alone are a leak too
+  assert.equal(open.c.ok, false);
+  assert.match(open.c.fix, /20261215_wa_private/);
+  assert.ok(open.calls.every((x) => x.opts.headers.apikey === "anon" && x.opts.headers.Authorization === "Bearer anon")); // never the server key
+  assert.ok(open.calls[0].url.startsWith("https://x.supabase.co/rest/v1/entries?"));
+  assert.equal((await run(() => ok([]))).c.ok, true);
+  assert.equal((await run(() => ({ ok: false, status: 401 }))).c.ok, true);
+  assert.equal((await run(() => ({ ok: false, status: 500 }))).c.ok, false); // unknown is not "private"
+  assert.equal((await run(() => ok([]), [])).c, undefined);
+});
+
 test("status: catches the common setup mistakes", async () => {
   const now = new Date("2026-11-30T10:00:00Z");
   const env = {
