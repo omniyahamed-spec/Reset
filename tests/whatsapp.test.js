@@ -810,6 +810,90 @@ test("type-or-tap: a typed task skips the area list, echoes their words, and typ
   assert.notEqual(db3.users.get(PHONE).state, "ask_feel");
 });
 
+test("a greeting or the landing prefill mid-reset starts over, in both languages; it is never saved as what they avoid", async () => {
+  for (const again of ["Reset", "Reset [sara]", "hi", "Hello!", "ابدأ Reset [sara]", "مرحبًا", "السلام عليكم"]) {
+    for (const state of ["ask_avoid", "ask_feel", "ask_move", "ask_blocker"]) {
+      const db = memDb(), wa = recorder(), d = { db, wa };
+      await handleInbound(d, { phone: PHONE, msg: text("hi"), now: t0 });
+      await db.updateUser(PHONE, { state, draft: { avoiding: "x", mind: "y" } });
+      await handleInbound(d, { phone: PHONE, msg: text(again), now: t0 });
+      const u = db.users.get(PHONE);
+      assert.equal(u.state, "ask_avoid", `${again} in ${state}`);
+      assert.deepEqual(u.draft, {}, `${again} in ${state}`);
+      assert.equal(db.entries.length, 0);
+    }
+  }
+  // Their own words still count as an answer, even if they start with a greeting word.
+  const db = memDb(), wa = recorder(), d = { db, wa };
+  await handleInbound(d, { phone: PHONE, msg: text("hi"), now: t0 });
+  await handleInbound(d, { phone: PHONE, msg: text("Reset my bank password"), now: t0 });
+  assert.equal(db.users.get(PHONE).state, "ask_feel");
+  assert.equal(db.users.get(PHONE).draft.avoiding, "Reset my bank password");
+});
+
+test("asking for 'plans' right after the paywall always gets the links (only the automatic paywall is limited to once an hour)", async () => {
+  const db = memDb(), wa = recorder(), d = { db, wa };
+  await handleInbound(d, { phone: PHONE, msg: text("hi"), now: t0 });
+  const late = new Date(t0.getTime() + 8 * 864e5);
+  await handleInbound(d, { phone: PHONE, msg: text("hi"), now: late });
+  for (const msg of [text("plans"), tap("plans"), text("اشتراك")]) {
+    const before = wa.sent.length;
+    await handleInbound(d, { phone: PHONE, msg, now: new Date(late.getTime() + 60e3) });
+    const got = wa.sent.slice(before).filter((m) => m.type === "text" && m.args[0].includes("client_reference_id="));
+    assert.equal(got.length, 1);
+  }
+  const before = wa.sent.length;
+  await handleInbound(d, { phone: PHONE, msg: text("hello"), now: new Date(late.getTime() + 120e3) });
+  assert.equal(wa.sent.length, before, "automatic paywall still at most once an hour");
+});
+
+test("tick: one number that can't be messaged doesn't stop anyone else's follow-up, trial reminder or daily reminder, and isn't retried every minute", async () => {
+  process.env.WHATSAPP_NUDGE_TEMPLATE = "reset_daily_reminder";
+  process.env.WHATSAPP_TRIAL_TEMPLATE = "reset_trial_ending";
+  const err = console.error; console.error = () => {};
+  try {
+    const BAD = "971500000666", GOOD = "971500000777";
+    const db = memDb(), rec = recorder();
+    let badTries = 0;
+    const guard = (f) => async (to, ...a) => { if (to === BAD) { badTries++; throw new Error("WhatsApp send 400"); } return f(to, ...a); };
+    const wa = { sent: rec.sent };
+    for (const k of ["text", "list", "buttons", "template", "image"]) wa[k] = guard(rec[k]);
+    const now = new Date("2026-11-23T05:00:00Z"); // 09:00 Dubai
+    for (const phone of [BAD, GOOD]) {
+      const e = await db.insertEntry({ profile_id: `wa_${phone}`, move: "m" });
+      await db.createUser({
+        phone, profile_id: `wa_${phone}`, lang: "en", state: "idle", draft: {}, sub_status: "trial",
+        trial_ends_at: new Date(now.getTime() + 12 * 36e5).toISOString(), trial_reminded: false,
+        last_inbound_at: new Date(now.getTime() - 3 * 864e5).toISOString(), nudge_hour: 9,
+        followup_due_at: now.toISOString(), followup_entry_id: String(e.id),
+      });
+    }
+    const r = await tick({ db, wa }, now);
+    assert.deepEqual([r.followups, r.trialReminders, r.nudges], [1, 1, 1]);
+    assert.equal(r.failed, 3);
+    assert.equal(rec.sent.filter((m) => m.to === GOOD).length, 3);
+    for (let i = 1; i <= 5; i++) await tick({ db, wa }, new Date(now.getTime() + i * 60e3));
+    assert.equal(badTries, 3, "no retry every minute");
+    assert.equal(rec.sent.length, 3, "and no duplicates for the good number");
+    // Retried later: an hour on, the trial reminder is tried again.
+    await tick({ db, wa }, new Date(now.getTime() + 61 * 60e3));
+    assert.equal(badTries, 4);
+  } finally {
+    console.error = err;
+    delete process.env.WHATSAPP_NUDGE_TEMPLATE;
+    delete process.env.WHATSAPP_TRIAL_TEMPLATE;
+  }
+});
+
+test("supabase/go_live_all.sql holds the current text of every WhatsApp migration", async () => {
+  const fs = require("fs"), path = require("path");
+  const dir = path.join(__dirname, "../supabase");
+  const all = fs.readFileSync(path.join(dir, "go_live_all.sql"), "utf8");
+  const files = fs.readdirSync(path.join(dir, "migrations")).filter((f) => /_wa_|_whatsapp|_entries_/.test(f));
+  assert.ok(files.length >= 7);
+  for (const f of files) assert.ok(all.includes(fs.readFileSync(path.join(dir, "migrations", f), "utf8").trim()), `${f} is missing or changed: rebuild go_live_all.sql`);
+});
+
 (async () => {
   let failed = 0;
   for (const { name, fn } of tests) {

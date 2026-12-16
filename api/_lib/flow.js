@@ -1,7 +1,7 @@
 // The Reset conversation on WhatsApp. Pure logic: all I/O goes through deps
 // ({ db, wa }) so it can be tested without Meta, Stripe or Supabase.
 const crypto = require("crypto");
-const { M, areaOf, movesFor, cueFor, tinyFor, timingFor, scriptFor, T, detectLang, CANCEL_WORDS, STOP_WORDS, HELP_WORDS, DELETE_WORDS, TIME_WORDS, NUDGE_HOURS, CALM_WORDS, PLAN_WORDS } = require("./copy");
+const { M, areaOf, movesFor, cueFor, tinyFor, timingFor, scriptFor, T, detectLang, isStart, CANCEL_WORDS, STOP_WORDS, HELP_WORDS, DELETE_WORDS, TIME_WORDS, NUDGE_HOURS, CALM_WORDS, PLAN_WORDS } = require("./copy");
 
 const TRIAL_DAYS = 7;
 const DAY = 24 * 60 * 60 * 1000;
@@ -135,9 +135,9 @@ async function recapLine(deps, user) {
   }
 }
 
-async function sendPaywall(deps, user, now) {
-  // At most once an hour, so a paused user isn't spammed.
-  if (user.paywall_sent_at && now - new Date(user.paywall_sent_at) < 60 * 60 * 1000) return;
+async function sendPaywall(deps, user, now, asked = false) {
+  // At most once an hour, so a paused user isn't spammed. Someone who asks for the plans always gets them.
+  if (!asked && user.paywall_sent_at && now - new Date(user.paywall_sent_at) < 60 * 60 * 1000) return;
   const { monthly, yearly } = payLinks(user);
   await deps.wa.text(user.phone, T[user.lang].paywall(monthly, yearly, await recapLine(deps, user)));
   await deps.db.updateUser(user.phone, { paywall_sent_at: now.toISOString() });
@@ -369,7 +369,7 @@ async function handleInbound(deps, { phone, name, msg, now = new Date() }) {
       const { monthly, yearly } = payLinks(user);
       return deps.wa.text(phone, t().plans(monthly, yearly, await recapLine(deps, user)));
     }
-    return sendPaywall(deps, user, now);
+    return sendPaywall(deps, user, now, true);
   }
 
   if (!entitled(user, now)) return sendPaywall(deps, user, now);
@@ -378,7 +378,7 @@ async function handleInbound(deps, { phone, name, msg, now = new Date() }) {
 
   const step = STEP[user.state];
   if (!step && msg.kind === "text" && (await startFromText(deps, user, text))) return;
-  if (!step || (msg.kind === "reply" && msg.id === "start")) return startReset(deps, user);
+  if (!step || (msg.kind === "reply" && msg.id === "start") || (msg.kind === "text" && isStart(text))) return startReset(deps, user);
 
   if (msg.kind === "reply" && msg.id === "type") return deps.wa.text(phone, t().typeIt);
 
@@ -435,71 +435,96 @@ function dubaiDay(iso, lang) {
 
 const dubaiDate = (now) => new Date(now.getTime() + DUBAI_OFFSET_H * 3600 * 1000);
 
-/** Runs every minute: 5-minute follow-ups, trial-ending reminder, daily nudge at the user's hour. */
-async function tick(deps, now = new Date()) {
-  const sent = { followups: 0, trialReminders: 0, nudges: 0 };
+// A trial reminder that failed is tried again after an hour, not every minute.
+// Kept per warm server instance, like the duplicate-message check in api/whatsapp.js.
+const TRIAL_RETRY_MS = 60 * 60 * 1000;
+const trialFailedAt = new Map();
 
-  for (const user of await deps.db.dueFollowups(now.toISOString())) {
-    const t = T[user.lang];
-    await deps.db.updateUser(user.phone, { followup_due_at: null });
-    if (!user.followup_entry_id) continue;
-    const last = (user.draft || {}).last || {};
-    await deps.wa.buttons(user.phone, t.followup(last.move, last.min), [
-      { id: `fu:confirmed:${user.followup_entry_id}`, title: t.stillDone },
-      { id: `fu:smaller:${user.followup_entry_id}`, title: t.smaller },
-      { id: `fu:else:${user.followup_entry_id}`, title: t.somethingElse },
-    ]);
-    sent.followups++;
+async function sendFollowup(deps, user) {
+  const t = T[user.lang];
+  await deps.db.updateUser(user.phone, { followup_due_at: null });
+  if (!user.followup_entry_id) return false;
+  const last = (user.draft || {}).last || {};
+  await deps.wa.buttons(user.phone, t.followup(last.move, last.min), [
+    { id: `fu:confirmed:${user.followup_entry_id}`, title: t.stillDone },
+    { id: `fu:smaller:${user.followup_entry_id}`, title: t.smaller },
+    { id: `fu:else:${user.followup_entry_id}`, title: t.somethingElse },
+  ]);
+  return true;
+}
+
+/** One reminder the day before the trial ends. */
+async function sendTrialReminder(deps, user, now) {
+  const left = user.trial_ends_at ? new Date(user.trial_ends_at) - now : -1;
+  if (user.sub_status !== "trial" || user.trial_reminded || left <= 0 || left > DAY) return false;
+  const failed = trialFailedAt.get(user.phone);
+  if (failed && now - failed < TRIAL_RETRY_MS) return false;
+  try {
+    if (within24h(user, now)) {
+      await deps.wa.text(user.phone, T[user.lang].trialEnding(payLinks(user).monthly, await recapLine(deps, user)));
+    } else if (process.env.WHATSAPP_TRIAL_TEMPLATE) {
+      // No links in the template (keeps it utility); the "See plans" tap opens a free 24h window.
+      await deps.wa.template(user.phone, process.env.WHATSAPP_TRIAL_TEMPLATE, user.lang, {
+        body: [dubaiDay(user.trial_ends_at, user.lang)],
+        buttons: ["plans"],
+      });
+    } else {
+      return false; // try again next minute, e.g. once they message us
+    }
+  } catch (e) {
+    trialFailedAt.set(user.phone, now);
+    throw e;
   }
+  trialFailedAt.delete(user.phone);
+  await deps.db.updateUser(user.phone, { trial_reminded: true });
+  return true;
+}
 
+/** Daily nudge at the user's hour (Dubai time), once a day, only while they have access. */
+async function sendNudge(deps, user, now) {
   const local = dubaiDate(now);
   const today = local.toISOString().slice(0, 10);
+  if (user.nudge_hour === null || user.nudge_hour === undefined || local.getUTCHours() !== user.nudge_hour) return false;
+  if (user.last_nudge_on === today || !entitled(user, now)) return false;
+  // They already came by today: no reminder needed (and no template cost).
+  const cameBy = user.last_inbound_at && dubaiDayKey(user.last_inbound_at) === today;
+  const open = within24h(user, now);
+  if (!cameBy && !open && !process.env.WHATSAPP_NUDGE_TEMPLATE) return false;
+  // Marked before sending: a failed or slow send skips today instead of repeating every minute.
+  await deps.db.updateUser(user.phone, { last_nudge_on: today });
+  if (cameBy) return false;
+  const t = T[user.lang];
+  if (open) {
+    await deps.wa.buttons(user.phone, t.nudge, [
+      { id: "start", title: t.startButton },
+      { id: "calm", title: t.calmButton },
+    ]);
+  } else {
+    await deps.wa.template(user.phone, process.env.WHATSAPP_NUDGE_TEMPLATE, user.lang, { buttons: ["start"] });
+  }
+  return true;
+}
+
+/**
+ * Runs every minute: 5-minute follow-ups, trial-ending reminder, daily nudge at the user's hour.
+ * Each send stands alone: a number that blocked us or a rejected template never stops the others.
+ */
+async function tick(deps, now = new Date()) {
+  const sent = { followups: 0, trialReminders: 0, nudges: 0, failed: 0 };
+  const attempt = async (key, send) => {
+    try {
+      if (await send()) sent[key]++;
+    } catch (e) {
+      sent.failed++;
+      console.error(`tick ${key} failed`, e.message);
+    }
+  };
+  for (const user of await deps.db.dueFollowups(now.toISOString())) {
+    await attempt("followups", () => sendFollowup(deps, user));
+  }
   for (const user of await deps.db.allUsers()) {
-    const t = T[user.lang];
-    const open = within24h(user, now);
-
-    // One reminder the day before the trial ends.
-    const left = user.trial_ends_at ? new Date(user.trial_ends_at) - now : -1;
-    if (user.sub_status === "trial" && !user.trial_reminded && left > 0 && left <= DAY) {
-      let delivered = true;
-      if (open) {
-        await deps.wa.text(user.phone, t.trialEnding(payLinks(user).monthly, await recapLine(deps, user)));
-      } else if (process.env.WHATSAPP_TRIAL_TEMPLATE) {
-        // No links in the template (keeps it utility); the "See plans" tap opens a free 24h window.
-        await deps.wa.template(user.phone, process.env.WHATSAPP_TRIAL_TEMPLATE, user.lang, {
-          body: [dubaiDay(user.trial_ends_at, user.lang)],
-          buttons: ["plans"],
-        });
-      } else {
-        delivered = false; // try again next minute, e.g. once they message us
-      }
-      if (delivered) {
-        await deps.db.updateUser(user.phone, { trial_reminded: true });
-        sent.trialReminders++;
-      }
-    }
-
-    // Daily nudge at the user's hour (Dubai time), once a day, only while they have access.
-    if (user.nudge_hour !== null && user.nudge_hour !== undefined && local.getUTCHours() === user.nudge_hour &&
-        user.last_nudge_on !== today && entitled(user, now)) {
-      // They already came by today: no reminder needed (and no template cost).
-      if (user.last_inbound_at && dubaiDayKey(user.last_inbound_at) === today) {
-        await deps.db.updateUser(user.phone, { last_nudge_on: today });
-        continue;
-      }
-      if (open) {
-        await deps.wa.buttons(user.phone, t.nudge, [
-          { id: "start", title: t.startButton },
-          { id: "calm", title: t.calmButton },
-        ]);
-      } else if (process.env.WHATSAPP_NUDGE_TEMPLATE) {
-        await deps.wa.template(user.phone, process.env.WHATSAPP_NUDGE_TEMPLATE, user.lang, { buttons: ["start"] });
-      } else {
-        continue;
-      }
-      await deps.db.updateUser(user.phone, { last_nudge_on: today });
-      sent.nudges++;
-    }
+    await attempt("trialReminders", () => sendTrialReminder(deps, user, now));
+    await attempt("nudges", () => sendNudge(deps, user, now));
   }
   return sent;
 }

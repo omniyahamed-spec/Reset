@@ -187,6 +187,19 @@ const T = {
 const ARABIC = /[؀-ۿ]/;
 const detectLang = (text) => (ARABIC.test(text || "") ? "ar" : "en");
 
+// A greeting or the landing page's prefilled "Reset [ref]" sent mid-reset means "start again",
+// never an answer. Whole message only: "Reset my bank password" is still their own words.
+const START_WORDS = ["reset", "start", "hi", "hello", "hey", "salam", "ابدأ reset", "ابدأ", "ابدا", "مرحبا", "أهلا", "اهلا", "السلام عليكم", "سلام"];
+const isStart = (text) =>
+  START_WORDS.includes(
+    (text || "")
+      .replace(/\[[A-Za-z0-9_-]{1,24}\]/g, "") // the ?ref tag
+      .replace(/[\u064B-\u0652]/g, "") // Arabic vowel marks: مرحبًا = مرحبا
+      .replace(/[!.,،؟?\u{1F44B}]/gu, "")
+      .trim()
+      .toLowerCase()
+  );
+
 const CANCEL_WORDS = ["cancel", "unsubscribe", "الغاء", "إلغاء", "الغ", "إلغاء الاشتراك"];
 // WhatsApp users expect "STOP" to stop messages (Meta opt-out practice): it turns off reminders.
 const STOP_WORDS = ["stop", "توقف", "وقف", "أوقف", "اوقف", "no reminders", "بدون تذكير", "إيقاف التذكير", "ايقاف التذكير"];
@@ -202,4 +215,4 @@ const DELETE_WORDS = ["delete my data", "delete", "احذف بياناتي", "ا
 // (Bare "pay" stays a money task for the matcher: "pay the bill".)
 const PLAN_WORDS = ["plans", "plan", "subscribe", "pricing", "price", "prices", "upgrade", "الاشتراك", "اشتراك", "اشترك", "الخطط", "الأسعار", "الاسعار", "السعر"];
 
-module.exports = { M, areaOf, movesFor, cueFor, tinyFor, timingFor, scriptFor, arMin, T, detectLang, CANCEL_WORDS, STOP_WORDS, HELP_WORDS, DELETE_WORDS, TIME_WORDS, NUDGE_HOURS, CALM_WORDS, PLAN_WORDS };
+module.exports = { M, areaOf, movesFor, cueFor, tinyFor, timingFor, scriptFor, arMin, T, detectLang, isStart, CANCEL_WORDS, STOP_WORDS, HELP_WORDS, DELETE_WORDS, TIME_WORDS, NUDGE_HOURS, CALM_WORDS, PLAN_WORDS };
