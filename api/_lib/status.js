@@ -60,6 +60,29 @@ async function runStatus(env, deps, live = true) {
   const funnel = {};
   if (!live) return summarize(checks, funnel, now);
 
+  // Is the live site running the latest merge? Vercel can miss a merge without showing an error anywhere.
+  // If GitHub can't be read (rate limit, private repo) the check is left out: unknown isn't a failure.
+  const sha = val("VERCEL_GIT_COMMIT_SHA");
+  if (sha && val("VERCEL_ENV") === "production" && env.VERCEL_GIT_REPO_OWNER && env.VERCEL_GIT_REPO_SLUG) {
+    try {
+      const res = await deps.fetch(`https://api.github.com/repos/${env.VERCEL_GIT_REPO_OWNER}/${env.VERCEL_GIT_REPO_SLUG}/commits/main`, {
+        headers: { Accept: "application/vnd.github+json", "User-Agent": "reset-status" },
+      });
+      const head = res.ok ? await res.json() : null;
+      if (head && head.sha) {
+        const mergedAt = new Date(head.commit.committer.date);
+        const building = now - mergedAt < 10 * 60e3; // a merge needs a few minutes to build
+        const same = head.sha === sha;
+        checks.push(check(
+          "Live site = latest merge",
+          same || building,
+          `4. Vercel: the live site runs ${sha.slice(0, 7)}, but the latest merge is ${head.sha.slice(0, 7)} (${head.commit.committer.date.slice(0, 10)}). Vercel → this project → Deployments → Create Deployment → main. Don't use Redeploy on an old deployment: it rebuilds the old code. If it happens again, check Settings → Git.`,
+          same ? sha.slice(0, 7) : building ? "new merge, still building" : undefined
+        ));
+      }
+    } catch (e) { /* left out on purpose */ }
+  }
+
   // Supabase tables (step 1) + funnel counts.
   if (env.SUPABASE_SERVICE_ROLE_KEY) {
     try {
