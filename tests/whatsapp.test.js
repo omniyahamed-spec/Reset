@@ -158,6 +158,53 @@ test("Stripe checkout unlocks, subscription deleted locks", async () => {
   assert.equal(await applyStripeEvent(d, { type: "customer.subscription.deleted", data: { object: { id: "sub_1", status: "canceled" } } }), "canceled");
 });
 
+test("'plans' / 'اشتراك' sends the pay links any time: during the trial, after it, and not as a task", async () => {
+  process.env.PAY_LINK_MONTHLY = "https://buy.stripe.com/m";
+  process.env.PAY_LINK_YEARLY = "https://buy.stripe.com/y";
+  const db = memDb(), wa = recorder();
+  const d = { db, wa };
+  await handleInbound(d, { phone: PHONE, msg: text("hi"), now: t0 });
+  const pid = db.users.get(PHONE).profile_id;
+  let n = wa.sent.length;
+  await handleInbound(d, { phone: PHONE, msg: text("Plans"), now: t0 });
+  assert.equal(wa.sent.length, n + 1);
+  assert.ok(wa.sent[n].args[0].includes("trial is still on"));
+  assert.ok(wa.sent[n].args[0].includes("https://buy.stripe.com/m?client_reference_id=" + pid));
+  assert.ok(wa.sent[n].args[0].includes("https://buy.stripe.com/y?client_reference_id=" + pid));
+  await handleInbound(d, { phone: PHONE, msg: text("عربي"), now: t0 });
+  n = wa.sent.length;
+  await handleInbound(d, { phone: PHONE, msg: text("اشتراك"), now: t0 });
+  assert.ok(wa.sent[n].args[0].includes("تجربتك المجانية ما زالت سارية"));
+  // After the trial it's the paywall.
+  n = wa.sent.length;
+  await handleInbound(d, { phone: PHONE, msg: text("subscribe"), now: new Date(t0.getTime() + 8 * 864e5) });
+  assert.ok(wa.sent[n].args[0].includes("انتهت أيامك المجانية"));
+  // Paid: no links, just confirmation.
+  await applyStripeEvent(d, { type: "checkout.session.completed", data: { object: { client_reference_id: pid, customer: "cus_1", subscription: "sub_1" } } });
+  n = wa.sent.length;
+  await handleInbound(d, { phone: PHONE, msg: text("plans"), now: t0 });
+  assert.ok(!wa.sent[n].args[0].includes("buy.stripe.com"));
+  // Help lists it in both languages.
+  n = wa.sent.length;
+  await handleInbound(d, { phone: PHONE, msg: text("help"), now: t0 });
+  assert.ok(wa.sent[n].args[0].includes("اشتراك"));
+});
+
+test("a retried checkout.session.completed doesn't send 'You're in' twice", async () => {
+  const db = memDb(), wa = recorder();
+  const d = { db, wa };
+  await handleInbound(d, { phone: PHONE, msg: text("hi"), now: t0 });
+  const pid = db.users.get(PHONE).profile_id;
+  const ev = { type: "checkout.session.completed", data: { object: { client_reference_id: pid, customer: "cus_1", subscription: "sub_1" } } };
+  const n = wa.sent.length;
+  assert.equal(await applyStripeEvent(d, ev), "activated");
+  assert.equal(await applyStripeEvent(d, ev), "unchanged");
+  assert.equal(wa.sent.length, n + 1);
+  // A new subscription later (re-subscribe) still activates.
+  await applyStripeEvent(d, { type: "customer.subscription.deleted", data: { object: { id: "sub_1", status: "canceled" } } });
+  assert.equal(await applyStripeEvent(d, { ...ev, data: { object: { ...ev.data.object, subscription: "sub_2" } } }), "activated");
+});
+
 test("delete my data: confirm erases everything; re-joining gets no second trial", async () => {
   const db = memDb(), wa = recorder();
   const d = { db, wa };
@@ -296,6 +343,27 @@ test("status: fully set up -> ready, funnel counts, never leaks secrets or phone
   assert.equal(r.funnel.by_ref, "sara: 2 joined, 1 paying · (direct): 1 joined, 0 paying");
   const out = JSON.stringify(r) + renderHtml(r);
   for (const leak of ["ZZLEAK", "971500000001", "whsec_x"]) assert.ok(!out.includes(leak), `leaked ${leak}`);
+});
+
+test("status: WhatsApp rows must be server-only; skipped with no users", async () => {
+  const env = { SUPABASE_SERVICE_ROLE_KEY: "srk", REACT_APP_SUPABASE_URL: "https://x.supabase.co/", REACT_APP_SUPABASE_ANON_KEY: "anon" };
+  const name = "WhatsApp answers are private";
+  const run = async (reply, users = [{ phone: "971500000001", sub_status: "trial" }]) => {
+    const calls = [];
+    const fetchFn = async (url, opts) => { calls.push({ url, opts }); return reply(url); };
+    const r = await runStatus(env, { fetch: fetchFn, rest: async (p) => (p.startsWith("wa_users") ? users : []) }, true);
+    return { c: r.checks.find((x) => x.name === name), calls };
+  };
+  const ok = (rows) => ({ ok: true, status: 200, json: async () => rows });
+  const open = await run((u) => ok(u.includes("/profiles?") ? [{ id: "wa_1" }] : [])); // names alone are a leak too
+  assert.equal(open.c.ok, false);
+  assert.match(open.c.fix, /20261215_wa_private/);
+  assert.ok(open.calls.every((x) => x.opts.headers.apikey === "anon" && x.opts.headers.Authorization === "Bearer anon")); // never the server key
+  assert.ok(open.calls[0].url.startsWith("https://x.supabase.co/rest/v1/entries?"));
+  assert.equal((await run(() => ok([]))).c.ok, true);
+  assert.equal((await run(() => ({ ok: false, status: 401 }))).c.ok, true);
+  assert.equal((await run(() => ({ ok: false, status: 500 }))).c.ok, false); // unknown is not "private"
+  assert.equal((await run(() => ok([]), [])).c, undefined);
 });
 
 test("status: catches the common setup mistakes", async () => {
@@ -595,7 +663,8 @@ test("area moves: area → feeling → that area's own top 4, pro move first; cu
   assert.equal(movesFor("en", { avoiding: "Money", mind: "Tired" })[0], "Set up one auto-pay");
   assert.equal(movesFor("en", { avoiding: "A call", mind: "Anxious" })[0], 'Text "Can I call at 5?"');
   assert.equal(movesFor("ar", { avoiding: "قرار", mind: "متردّد" })[0], "اكتب 3 خيارات واختر 1");
-  assert.deepEqual(movesFor("en", { avoiding: "my tax form", mind: "meh" }), M.moves[1].en, "typed area → work-task moves");
+  assert.deepEqual(movesFor("en", { avoiding: "the thing with Omar", mind: "hmm" }), M.moves[1].en, "unplaceable typed text → work-task moves");
+  assert.equal(movesFor("en", { avoiding: "my tax form", mind: "meh" })[0], M.moves[0].en[M.proIdx[0][3]], "typed → Money × Bored pro move");
 
   // own timer: a 10-minute move checks in at 10, not before; calendar moves say so; Arabic counts right
   const db3 = memDb(), wa3 = recorder(), d3 = { db: db3, wa: wa3 };
@@ -676,6 +745,153 @@ test("overdue reply: copy-ready script, finish early with Done ✓, 'Something e
   assert.equal(M.scripts["اكتب السطر الأول"], "مرحبًا ___، أدين لك بتحديث بشأن ___. سيصلك قبل ___.");
   assert.equal(timingFor(M.blockers[2].move.en).plan, true);
   M.blockers.forEach((b) => ["en", "ar"].forEach((l) => { assert.ok([...b.label[l]].length <= 24); assert.ok([...b.move[l]].length <= 24); }));
+});
+
+test("type-or-tap: typed words find the area and the feeling (EN + formal AR), earliest keyword wins", async () => {
+  const { areaOf, feelingOf } = require("../api/_lib/match");
+  const M = require("../api/_lib/moves.json");
+  const area = (s) => areaOf(M.tasks, s);
+  const feel = (s) => feelingOf(M.feelings, s);
+  const cases = [
+    ["call the bank about my card", 3], ["email my boss the report", 2], ["pay the DEWA bill", 0], ["renew my Emirates ID", 6],
+    ["should I take the job offer", 4], ["book the dentist", 5], ["text my mum back", 2], ["the quarterly report", 1],
+    ["sleep earlier tonight", 8], ["visit my parents", 7], ["get back to Ahmed", 2],
+    ["أتصل بالبنك", 3], ["الرد على بريد المدير", 2], ["دفع فاتورة الكهرباء", 0], ["تجديد الهوية", 6], ["زيارة طبيب الأسنان", 5],
+    ["التقرير الشهري", 1], ["اتخاذ قرار الوظيفة", 4], ["زيارة والدتي", 7],
+    ["hi", -1], ["Reset", -1], ["ابدأ Reset", -1], ["thanks", -1], ["شكرا", -1], ["taxi to the airport", -1], ["restaurant", -1],
+    ["Money", 0], ["العائلة والناس", 7],
+  ];
+  for (const [s, i] of cases) assert.equal(area(s), i, s);
+  const feels = [["stressed", 0], ["kind of scared", 1], ["not sure where to start", 2], ["meh", 3], ["exhausted", 4],
+    ["it has to be perfect", 5], ["قلقة", 1], ["مُتعَبة جدًا", 4], ["لا أعرف من أين أبدأ", 2], ["ok", -1], ["Want it perfect", 5]];
+  for (const [s, i] of feels) assert.equal(feel(s), i, s);
+});
+
+test("type-or-tap: a typed task skips the area list, echoes their words, and typed feelings get the right pro move + cue", async () => {
+  const M = require("../api/_lib/moves.json");
+  const { T, timingFor } = require("../api/_lib/copy");
+  // brand-new user who opens with the task itself
+  const db = memDb(), wa = recorder(), d = { db, wa };
+  await handleInbound(d, { phone: PHONE, msg: text("I need to call the bank about my card"), now: t0 });
+  let u = db.users.get(PHONE);
+  assert.equal(u.state, "ask_feel");
+  assert.equal(u.draft.avoiding, "I need to call the bank about my card");
+  const feelList = wa.sent.filter((m) => m.type === "list").pop();
+  assert.ok(feelList.args[0].includes("call the bank"), "echoes their words");
+  assert.ok(feelList.args[2].some((r) => r.title === "Anxious"));
+  await handleInbound(d, { phone: PHONE, msg: tap("type"), now: t0 });
+  await handleInbound(d, { phone: PHONE, msg: text("honestly a bit nervous"), now: t0 });
+  const moveList = wa.sent.filter((m) => m.type === "list").pop();
+  const pro = M.moves[3].en[M.proIdx[3][1]];
+  assert.equal(moveList.args[2][0].title, pro, "call × anxious pro move first");
+  await handleInbound(d, { phone: PHONE, msg: tap(`opt:${pro}`), now: t0 });
+  assert.equal(db.entries.length, 1);
+  assert.equal(db.entries[0].avoiding, "I need to call the bank about my card");
+  const go = wa.sent.filter((m) => m.type === "text" || m.type === "buttons").map((m) => JSON.stringify(m.args)).join(" ");
+  assert.ok(go.includes(JSON.stringify(M.cues[1].en).slice(1, 20)), "anxious cue, not the default");
+  assert.equal(new Date(db.users.get(PHONE).followup_due_at) - t0, timingFor(pro).min * 60e3);
+
+  // returning user, idle, types in formal Arabic
+  const db2 = memDb(), wa2 = recorder(), d2 = { db: db2, wa: wa2 };
+  await handleInbound(d2, { phone: PHONE, msg: text("مرحبا"), now: t0 });
+  assert.equal(db2.users.get(PHONE).state, "ask_avoid", "a greeting still gets the list");
+  await db2.updateUser(PHONE, { state: "idle", draft: {} });
+  await handleInbound(d2, { phone: PHONE, msg: text("تجديد الهوية"), now: t0 });
+  u = db2.users.get(PHONE);
+  assert.equal(u.state, "ask_feel");
+  assert.ok(wa2.sent.pop().args[0].startsWith("«تجديد الهوية»"));
+
+  // commands still win over keywords; prefill + ref still lands on the list
+  const db3 = memDb(), wa3 = recorder(), d3 = { db: db3, wa: wa3 };
+  await handleInbound(d3, { phone: PHONE, msg: text("Reset [sara]"), now: t0 });
+  assert.equal(db3.users.get(PHONE).state, "ask_avoid");
+  await db3.updateUser(PHONE, { state: "idle" });
+  await handleInbound(d3, { phone: PHONE, msg: text("time"), now: t0 });
+  assert.notEqual(db3.users.get(PHONE).state, "ask_feel");
+});
+
+test("a greeting or the landing prefill mid-reset starts over, in both languages; it is never saved as what they avoid", async () => {
+  for (const again of ["Reset", "Reset [sara]", "hi", "Hello!", "ابدأ Reset [sara]", "مرحبًا", "السلام عليكم"]) {
+    for (const state of ["ask_avoid", "ask_feel", "ask_move", "ask_blocker"]) {
+      const db = memDb(), wa = recorder(), d = { db, wa };
+      await handleInbound(d, { phone: PHONE, msg: text("hi"), now: t0 });
+      await db.updateUser(PHONE, { state, draft: { avoiding: "x", mind: "y" } });
+      await handleInbound(d, { phone: PHONE, msg: text(again), now: t0 });
+      const u = db.users.get(PHONE);
+      assert.equal(u.state, "ask_avoid", `${again} in ${state}`);
+      assert.deepEqual(u.draft, {}, `${again} in ${state}`);
+      assert.equal(db.entries.length, 0);
+    }
+  }
+  // Their own words still count as an answer, even if they start with a greeting word.
+  const db = memDb(), wa = recorder(), d = { db, wa };
+  await handleInbound(d, { phone: PHONE, msg: text("hi"), now: t0 });
+  await handleInbound(d, { phone: PHONE, msg: text("Reset my bank password"), now: t0 });
+  assert.equal(db.users.get(PHONE).state, "ask_feel");
+  assert.equal(db.users.get(PHONE).draft.avoiding, "Reset my bank password");
+});
+
+test("asking for 'plans' right after the paywall always gets the links (only the automatic paywall is limited to once an hour)", async () => {
+  const db = memDb(), wa = recorder(), d = { db, wa };
+  await handleInbound(d, { phone: PHONE, msg: text("hi"), now: t0 });
+  const late = new Date(t0.getTime() + 8 * 864e5);
+  await handleInbound(d, { phone: PHONE, msg: text("hi"), now: late });
+  for (const msg of [text("plans"), tap("plans"), text("اشتراك")]) {
+    const before = wa.sent.length;
+    await handleInbound(d, { phone: PHONE, msg, now: new Date(late.getTime() + 60e3) });
+    const got = wa.sent.slice(before).filter((m) => m.type === "text" && m.args[0].includes("client_reference_id="));
+    assert.equal(got.length, 1);
+  }
+  const before = wa.sent.length;
+  await handleInbound(d, { phone: PHONE, msg: text("hello"), now: new Date(late.getTime() + 120e3) });
+  assert.equal(wa.sent.length, before, "automatic paywall still at most once an hour");
+});
+
+test("tick: one number that can't be messaged doesn't stop anyone else's follow-up, trial reminder or daily reminder, and isn't retried every minute", async () => {
+  process.env.WHATSAPP_NUDGE_TEMPLATE = "reset_daily_reminder";
+  process.env.WHATSAPP_TRIAL_TEMPLATE = "reset_trial_ending";
+  const err = console.error; console.error = () => {};
+  try {
+    const BAD = "971500000666", GOOD = "971500000777";
+    const db = memDb(), rec = recorder();
+    let badTries = 0;
+    const guard = (f) => async (to, ...a) => { if (to === BAD) { badTries++; throw new Error("WhatsApp send 400"); } return f(to, ...a); };
+    const wa = { sent: rec.sent };
+    for (const k of ["text", "list", "buttons", "template", "image"]) wa[k] = guard(rec[k]);
+    const now = new Date("2026-11-23T05:00:00Z"); // 09:00 Dubai
+    for (const phone of [BAD, GOOD]) {
+      const e = await db.insertEntry({ profile_id: `wa_${phone}`, move: "m" });
+      await db.createUser({
+        phone, profile_id: `wa_${phone}`, lang: "en", state: "idle", draft: {}, sub_status: "trial",
+        trial_ends_at: new Date(now.getTime() + 12 * 36e5).toISOString(), trial_reminded: false,
+        last_inbound_at: new Date(now.getTime() - 3 * 864e5).toISOString(), nudge_hour: 9,
+        followup_due_at: now.toISOString(), followup_entry_id: String(e.id),
+      });
+    }
+    const r = await tick({ db, wa }, now);
+    assert.deepEqual([r.followups, r.trialReminders, r.nudges], [1, 1, 1]);
+    assert.equal(r.failed, 3);
+    assert.equal(rec.sent.filter((m) => m.to === GOOD).length, 3);
+    for (let i = 1; i <= 5; i++) await tick({ db, wa }, new Date(now.getTime() + i * 60e3));
+    assert.equal(badTries, 3, "no retry every minute");
+    assert.equal(rec.sent.length, 3, "and no duplicates for the good number");
+    // Retried later: an hour on, the trial reminder is tried again.
+    await tick({ db, wa }, new Date(now.getTime() + 61 * 60e3));
+    assert.equal(badTries, 4);
+  } finally {
+    console.error = err;
+    delete process.env.WHATSAPP_NUDGE_TEMPLATE;
+    delete process.env.WHATSAPP_TRIAL_TEMPLATE;
+  }
+});
+
+test("supabase/go_live_all.sql holds the current text of every WhatsApp migration", async () => {
+  const fs = require("fs"), path = require("path");
+  const dir = path.join(__dirname, "../supabase");
+  const all = fs.readFileSync(path.join(dir, "go_live_all.sql"), "utf8");
+  const files = fs.readdirSync(path.join(dir, "migrations")).filter((f) => /_wa_|_whatsapp|_entries_/.test(f));
+  assert.ok(files.length >= 7);
+  for (const f of files) assert.ok(all.includes(fs.readFileSync(path.join(dir, "migrations", f), "utf8").trim()), `${f} is missing or changed: rebuild go_live_all.sql`);
 });
 
 (async () => {

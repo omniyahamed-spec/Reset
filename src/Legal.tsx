@@ -1,7 +1,7 @@
 // Privacy policy and terms (?privacy, ?terms). Meta needs a privacy URL before the
 // WhatsApp app can go live, and Stripe asks for both. Plain language; have a lawyer review.
 const CONTACT = process.env.REACT_APP_CONTACT_EMAIL || "";
-const UPDATED = "23 November 2026";
+const UPDATED = "8 December 2026";
 
 const box = { maxWidth: 640, margin: "0 auto", padding: "28px 20px 48px", color: "#1D2B30", lineHeight: 1.6, fontSize: 15 } as const;
 const h2 = { fontSize: 17, margin: "22px 0 6px" } as const;
@@ -27,6 +27,7 @@ export function Privacy() {
           <li>Your WhatsApp number and the profile name WhatsApp shares with us.</li>
           <li>Your resets: what's in your head, what you're avoiding, your move, and whether it stuck.</li>
           <li>Your trial and subscription status. Card details go to Stripe; we never see them.</li>
+          <li>On this website: anonymous visit statistics (pages viewed, link source, device type, rough location) through Google Analytics, which uses cookies, and Vercel Web Analytics, which uses none. It never receives your WhatsApp number or your resets.</li>
         </ul>
 
         <h2 style={h2}>Why</h2>
@@ -40,7 +41,8 @@ export function Privacy() {
           <li>Meta (WhatsApp) — delivers the messages.</li>
           <li>Supabase — stores your resets.</li>
           <li>Stripe — takes payments.</li>
-          <li>Vercel — runs the service.</li>
+          <li>Vercel — runs the service and counts website visits (no cookies).</li>
+          <li>Google (Analytics) — counts website visits only.</li>
         </ul>
 
         <h2 style={h2}>Your control</h2>

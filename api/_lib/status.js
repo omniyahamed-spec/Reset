@@ -131,6 +131,28 @@ async function runStatus(env, deps, live = true) {
     }
   }
 
+  // Privacy: check from the outside, with the web app's key, that WhatsApp rows are server-only.
+  // Only provable once a WhatsApp user exists (your own phone test is enough), so it's skipped before that.
+  const base = val("SUPABASE_URL") || val("REACT_APP_SUPABASE_URL");
+  const anon = val("REACT_APP_SUPABASE_ANON_KEY");
+  if (base && anon && funnel.whatsapp_users > 0) {
+    const name = "WhatsApp answers are private";
+    try {
+      const visible = async (table, col) => {
+        const res = await deps.fetch(`${base.replace(/\/$/, "")}/rest/v1/${table}?${col}=like.wa_*&select=${col}&limit=1`, {
+          headers: { apikey: anon, Authorization: `Bearer ${anon}` },
+        });
+        if (res.status === 401 || res.status === 403) return false; // not readable at all
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return (await res.json()).length > 0;
+      };
+      const open = (await visible("entries", "profile_id")) || (await visible("profiles", "id"));
+      checks.push(check(name, !open, "1. Supabase: run supabase/migrations/20261215_wa_private.sql before any real user joins"));
+    } catch (e) {
+      checks.push(check(name, false, `1. Supabase: couldn't check (${short(e)}) — reload this page`));
+    }
+  }
+
   // Meta: token + phone number.
   if (env.WHATSAPP_TOKEN && env.WHATSAPP_PHONE_NUMBER_ID) {
     try {
