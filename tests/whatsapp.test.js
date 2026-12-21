@@ -366,6 +366,25 @@ test("status: WhatsApp rows must be server-only; skipped with no users", async (
   assert.equal((await run(() => ok([]), [])).c, undefined);
 });
 
+test("status: says when the live site is older than the latest merge; unknown is never a failure", async () => {
+  const now = new Date("2026-12-17T06:34:00Z");
+  const env = { VERCEL_ENV: "production", VERCEL_GIT_COMMIT_SHA: "0490873aaaa", VERCEL_GIT_REPO_OWNER: "o", VERCEL_GIT_REPO_SLUG: "reset" };
+  const head = (sha, date) => ({ ok: true, json: async () => ({ sha, commit: { committer: { date } } }) });
+  const run = async (reply, e = env) => {
+    const r = await runStatus(e, { fetch: async () => reply(), rest: async () => [], now }, true);
+    return { r, c: r.checks.find((x) => x.name === "Live site = latest merge") };
+  };
+  const old = await run(() => head("707ee36bbbb", "2026-12-17T05:34:43Z"));
+  assert.equal(old.c.ok, false);
+  assert.equal(old.r.ready_for_real_users, false);
+  assert.match(old.c.fix, /runs 0490873, but the latest merge is 707ee36/);
+  assert.equal((await run(() => head("707ee36bbbb", "2026-12-17T06:30:00Z"))).c.ok, true); // still building
+  assert.equal((await run(() => head("0490873aaaa", "2026-12-01T13:05:40Z"))).c.ok, true);
+  assert.equal((await run(() => ({ ok: false, status: 403 }))).c, undefined); // rate limit / private repo
+  assert.equal((await run(() => { throw new Error("offline"); })).c, undefined);
+  assert.equal((await run(() => head("x", "2026-12-01T13:05:40Z"), { ...env, VERCEL_ENV: "preview" })).c, undefined);
+});
+
 test("status: catches the common setup mistakes", async () => {
   const now = new Date("2026-11-30T10:00:00Z");
   const env = {

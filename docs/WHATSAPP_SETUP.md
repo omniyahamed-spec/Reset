@@ -86,6 +86,7 @@ Open `https://reset-cjii.vercel.app/api/status?key=CRON_SECRET_HERE` (your CRON_
 - Green/red list of every step, with the exact fix for anything red, and "Next:" at the top.
 - Catches the usual mistakes: expired 24h Meta token, test-mode Stripe links, `sk_…` pasted instead of `whsec_…`, landing number ≠ Meta number, Meta's test number (max 5 recipients), pg_cron not running, missing tables, templates not approved or re-categorised Marketing.
 - Below it: the WhatsApp funnel (users, joined/active last 7 days, in trial, trial ended unpaid, paying, resets and "still done" in the last 7 days). Paste it (or `&format=json`) to the co-founder run so decisions use real numbers.
+- "Live site = latest merge": red when Vercel missed a merge, so you aren't testing old code. Fix: Vercel → reset-cjii → Deployments → Create Deployment → `main`. "Redeploy" on an old deployment rebuilds the old code; use it only after changing environment variables, and only on the newest deployment.
 - Before CRON_SECRET is set, it only lists missing settings. It never shows secrets or phone numbers.
 
 ## Landing page links (for outreach)
