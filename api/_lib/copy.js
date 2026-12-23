@@ -28,6 +28,10 @@ const timingFor = (move) => ({ min: 2, plan: false, ...((M.timing || {})[move] |
 const arMin = (n, acc) => (n === 2 ? (acc ? "دقيقتين" : "دقيقتان") : n <= 10 ? `${n} دقائق` : `${n} دقيقة`);
 
 /** Copy-ready text with blanks for moves where words are the hard part (or null). */
+// Rough days of waiting → [count, unit]: under 2 weeks in days, under 2 months in weeks, then months.
+const WAIT_DAYS = { d: 3, w: 14, m: 60 };
+const spanParts = (d) => (d < 14 ? [Math.max(1, Math.round(d)), "day"] : d < 60 ? [Math.round(d / 7), "week"] : [Math.round(d / 30), "month"]);
+
 const scriptFor = (move) => ((M.scripts || {})[move]) || null;
 
 /** The coaching line for the feeling they named. */
@@ -69,7 +73,17 @@ const T = {
     doneReply: (n) => `That's a rep: ${n} kept. Champions stack reps.\n\nMomentum is on your side. If you can, keep going 5 more minutes.`,
     slippedReply: (tiny) => `Normal. Even pros miss reps, and being kind to yourself makes the next one more likely.\n\nSmaller: ${tiny}. Message me "reset" when you're ready.`,
     voice: "Tap or type for now — I can't read voice notes yet.",
-    recap: (r, k) => `In your free days: ${r} reset${r === 1 ? "" : "s"}, ${k} move${k === 1 ? "" : "s"} kept.\n\n`,
+    recap: (r, k, waited = "") =>
+      `In your free days: ${r} reset${r === 1 ? "" : "s"}, ${k} move${k === 1 ? "" : "s"} kept.${waited ? `\nThings you cleared had been waiting ${waited} in total.` : ""}\n\n`,
+    waitAsk: "One tap: how long had this been waiting?",
+    waitDays: "Days",
+    waitWeeks: "Weeks",
+    waitMonths: "Months or more",
+    waitNoted: (span) => `Noted. Waiting you've cleared so far: ${span}.`,
+    span: (d) => {
+      const [n, unit] = spanParts(d);
+      return `about ${n} ${unit}${n === 1 ? "" : "s"}`;
+    },
     paywall: (monthly, yearly, recap = "") =>
       `Your 7 free days are over.\n\n${recap}Keep Reset:\n• 29 AED / month: ${monthly}\n• 249 AED / year (save 28%): ${yearly}\n\nCancel anytime.`,
     trialEnding: (monthly, recap = "") => `Your free trial ends tomorrow.\n\n${recap}Keep Reset for 29 AED / month: ${monthly}`,
@@ -137,7 +151,21 @@ const T = {
     doneReply: (n) => `هذه جولة ناجحة: ${n} حتى الآن. الأبطال يراكمون الجولات.\n\nالزخم في صالحك؛ إن استطعت فواصل 5 دقائق أخرى.`,
     slippedReply: (tiny) => `هذا طبيعي؛ حتى المحترفون يخفقون أحيانًا، والرفق بنفسك يجعل نجاح المرة القادمة أرجح.\n\nخطوة أصغر: ${tiny}. راسلني متى كنت مستعدًا.`,
     voice: "يُرجى الضغط على أحد الخيارات أو الكتابة؛ لا أستطيع قراءة الرسائل الصوتية حاليًا.",
-    recap: (r, k) => `خلال أيامك المجانية: ${r} من جلسات Reset، و${k} من الخطوات أنجزتها.\n\n`,
+    recap: (r, k, waited = "") =>
+      `خلال أيامك المجانية: ${r} من جلسات Reset، و${k} من الخطوات أنجزتها.${waited ? `\nوما أنجزته كان مؤجلًا ${waited} في مجموعه.` : ""}\n\n`,
+    waitAsk: "ضغطة واحدة: منذ متى كانت هذه المهمة مؤجلة؟",
+    waitDays: "أيام",
+    waitWeeks: "أسابيع",
+    waitMonths: "أشهر أو أكثر",
+    waitNoted: (span) => `سُجِّل ذلك. مجموع التأجيل الذي أنهيته حتى الآن: ${span}.`,
+    span: (d) => {
+      const [n, unit] = spanParts(d);
+      // After نحو the noun is genitive: نحو يوم، نحو يومين، نحو 3 أيام، نحو 12 يومًا
+      const f = { day: ["يوم", "يومين", "أيام", "يومًا"], week: ["أسبوع", "أسبوعين", "أسابيع", "أسبوعًا"], month: ["شهر", "شهرين", "أشهر", "شهرًا"] }[unit];
+      if (n === 1) return `نحو ${f[0]}`;
+      if (n === 2) return `نحو ${f[1]}`;
+      return `نحو ${n} ${n <= 10 ? f[2] : f[3]}`;
+    },
     paywall: (monthly, yearly, recap = "") =>
       `انتهت أيامك المجانية السبعة.\n\n${recap}للاستمرار مع Reset:\n• 29 درهمًا شهريًا: ${monthly}\n• 249 درهمًا سنويًا (توفير 28%): ${yearly}\n\nيمكنك الإلغاء في أي وقت.`,
     trialEnding: (monthly, recap = "") => `تنتهي تجربتك المجانية غدًا.\n\n${recap}للاستمرار بـ 29 درهمًا شهريًا: ${monthly}`,
@@ -215,4 +243,4 @@ const DELETE_WORDS = ["delete my data", "delete", "احذف بياناتي", "ا
 // (Bare "pay" stays a money task for the matcher: "pay the bill".)
 const PLAN_WORDS = ["plans", "plan", "subscribe", "pricing", "price", "prices", "upgrade", "الاشتراك", "اشتراك", "اشترك", "الخطط", "الأسعار", "الاسعار", "السعر"];
 
-module.exports = { M, areaOf, movesFor, cueFor, tinyFor, timingFor, scriptFor, arMin, T, detectLang, isStart, CANCEL_WORDS, STOP_WORDS, HELP_WORDS, DELETE_WORDS, TIME_WORDS, NUDGE_HOURS, CALM_WORDS, PLAN_WORDS };
+module.exports = { M, WAIT_DAYS, spanParts, areaOf, movesFor, cueFor, tinyFor, timingFor, scriptFor, arMin, T, detectLang, isStart, CANCEL_WORDS, STOP_WORDS, HELP_WORDS, DELETE_WORDS, TIME_WORDS, NUDGE_HOURS, CALM_WORDS, PLAN_WORDS };

@@ -25,7 +25,7 @@ export function Privacy() {
         <h2 style={h2}>What we keep</h2>
         <ul>
           <li>Your WhatsApp number and the profile name WhatsApp shares with us.</li>
-          <li>Your resets: what's in your head, what you're avoiding, your move, and whether it stuck.</li>
+          <li>Your resets: what's in your head, what you're avoiding, your move, whether it stuck, and (if you tap it) roughly how long the task had been waiting.</li>
           <li>Your trial and subscription status. Card details go to Stripe; we never see them.</li>
           <li>On this website: anonymous visit statistics (pages viewed, link source, device type, rough location) through Google Analytics, which uses cookies, and Vercel Web Analytics, which uses none. It never receives your WhatsApp number or your resets.</li>
         </ul>
