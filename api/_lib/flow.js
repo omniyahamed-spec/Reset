@@ -27,6 +27,13 @@ const parseRef = (text) => {
   return m ? m[1].toLowerCase() : null;
 };
 
+// A Click-to-WhatsApp ad with no [ref] in its pre-filled text: "ad-" + the ad id's last
+// 12 digits (fits the 24-character ref). The [ref] in the text wins when both exist.
+const adRef = (adId) => {
+  const d = String(adId || "").replace(/\D/g, "");
+  return d ? `ad-${d.slice(-12)}` : null;
+};
+
 const dubaiHour = (iso) => new Date(new Date(iso).getTime() + DUBAI_OFFSET_H * 3600 * 1000).getUTCHours();
 const dubaiDayKey = (d) => new Date(new Date(d).getTime() + DUBAI_OFFSET_H * 3600 * 1000).toISOString().slice(0, 10);
 
@@ -317,7 +324,7 @@ async function handleInbound(deps, { phone, name, msg, now = new Date() }) {
       last_inbound_at: now.toISOString(),
       nudge_hour: 9,
     });
-    const ref = parseRef(text);
+    const ref = parseRef(text) || adRef(msg.adId);
     if (ref) {
       // Separate write: if the ref column isn't migrated yet, joining must still work.
       try {
@@ -622,4 +629,4 @@ async function applyStripeEvent(deps, event) {
   return "ignored";
 }
 
-module.exports = { sendCalm, usualHour, parseRef, handleInbound, tick, applyStripeEvent, profileIdFor, phoneHash, entitled, learned, dubaiDay, TRIAL_DAYS };
+module.exports = { sendCalm, usualHour, parseRef, adRef, handleInbound, tick, applyStripeEvent, profileIdFor, phoneHash, entitled, learned, dubaiDay, TRIAL_DAYS };

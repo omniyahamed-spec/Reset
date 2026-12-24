@@ -61,10 +61,14 @@ const COPY = {
     switchTo: "العربية",
     kicker: "Made in the UAE · for busy days",
     tryBtn: "Try a reset here first",
-    h1a: "Stop circling.",
-    h1b: "Take one small step.",
-    noise: [["3", "unread from your manager"], ["", "Reply to Sara?"], ["!", "Report due today"], ["", "Gym — skipped again"], ["", "Call the bank"]],
-    oneStep: "One small step ✓",
+    h1a: "Clear one thing you've been avoiding.",
+    h1b: "In the next 10 minutes.",
+    heroLead: "Tell Reset what you're avoiding. Get the one small move a top performer would make, with a timer. When it ends, Reset comes back, asks “done?”, and counts the waiting you've cleared.",
+    // Same words and numbers the bot sends (api/_lib/copy.js recap, 6 resets / 4 kept / 34 days).
+    receiptEy: "Example: your message at the end of the free week",
+    receiptBig: "5 weeks",
+    receiptBigSub: "of waiting, cleared",
+    receiptMsg: "In your free days: 6 resets, 4 moves kept.\nThings you cleared had been waiting about 5 weeks in total.",
     familiarEy: "Sound familiar?",
     familiarH: "The thing you know you should do.",
     familiar: [["6×", "The email you've opened and closed again."], ["Tomorrow", "The call you keep moving."], ["Almost", "The report that's almost started."], ["Still", "The gym bag by the door."], ["Again", "The decision you keep circling."], ["Later", "The message you'll send later."]],
@@ -98,6 +102,9 @@ const COPY = {
       ["bot", "Athletes call this arousal control: one slow breath, then act before the feeling decides. Go: Look at the number. Timer: 2 minutes."],
       ["bot", "Time's up (2 min). \"Look at the number\": done?"],
       ["me", "Done ✓"],
+      ["bot", "One tap: how long had this been waiting?"],
+      ["me", "Weeks"],
+      ["bot", "Noted. Waiting you've cleared so far: about 2 weeks."],
     ],
     forWho: "For the moment you know what to do and still don't start: the message you keep not sending, the task you keep reopening, the decision you keep circling.",
     price: "Price",
@@ -125,10 +132,13 @@ const COPY = {
     switchTo: "English",
     kicker: "صُنع في الإمارات · للأيام المزدحمة",
     tryBtn: "جرّب إعادة الضبط هنا أولًا",
-    h1a: "توقّف عن الدوران حول المهمة.",
-    h1b: "خذ خطوة صغيرة واحدة.",
-    noise: [["3", "رسائل غير مقروءة من مديرك"], ["", "الرد على سارة؟"], ["!", "التقرير مطلوب اليوم"], ["", "النادي: تأجيل آخر"], ["", "الاتصال بالبنك"]],
-    oneStep: "خطوة صغيرة واحدة ✓",
+    h1a: "أنجز أمرًا واحدًا تؤجّله.",
+    h1b: "خلال الدقائق العشر القادمة.",
+    heroLead: "أخبر Reset بما تتجنبه، واحصل على الخطوة الصغيرة التي يتخذها أصحاب الأداء العالي، مع مؤقّت. وعند انتهائه يعود إليك Reset ليسألك: هل أنجزتها؟ ويحسب لك مدة التأجيل التي أنهيتها.",
+    receiptEy: "مثال: رسالتك في نهاية الأسبوع المجاني",
+    receiptBig: "5 أسابيع",
+    receiptBigSub: "من التأجيل انتهت",
+    receiptMsg: "خلال أيامك المجانية: 6 من جلسات Reset، و4 من الخطوات أنجزتها.\nوما أنجزته كان مؤجلًا نحو 5 أسابيع في مجموعه.",
     familiarEy: "هل يبدو هذا مألوفًا؟",
     familiarH: "الأمر الذي تعرف أن عليك فعله.",
     familiar: [["6 مرات", "البريد الذي فتحته ثم أغلقته مجددًا."], ["غدًا", "المكالمة التي تؤجّلها كل يوم."], ["تقريبًا", "التقرير الذي كدت تبدأ به."], ["ما زالت", "حقيبة النادي عند الباب."], ["مجددًا", "القرار الذي تدور حوله."], ["لاحقًا", "الرسالة التي سترسلها لاحقًا."]],
@@ -162,6 +172,9 @@ const COPY = {
       ["bot", "يسمّيه الرياضيون ضبط الاستثارة: نفس بطيء واحد، ثم تحرّك قبل أن يقرّر الشعور عنك. ابدأ الآن: انظر إلى الرقم فقط. المؤقت: دقيقتان."],
       ["bot", "انتهى الوقت (دقيقتان). «انظر إلى الرقم فقط»: هل أنجزتها؟"],
       ["me", "أنجزتها ✓"],
+      ["bot", "ضغطة واحدة: منذ متى كانت هذه المهمة مؤجلة؟"],
+      ["me", "أسابيع"],
+      ["bot", "سُجِّل ذلك. مجموع التأجيل الذي أنهيته حتى الآن: نحو أسبوعين."],
     ],
     forWho: "للّحظة التي تعرف فيها ما عليك فعله ومع ذلك لا تبدأ: الرسالة التي تؤجّلها، والمهمة التي تفتحها ثم تغلقها، والقرار الذي تدور حوله.",
     price: "الأسعار",
@@ -375,8 +388,6 @@ export function Landing() {
       <div className="rl-cta soon">{t.soon}</div>
     );
 
-  const chipPos = [["4%", "6px"], ["46%", "30px"], ["10%", "58px"], ["52%", "78px"], ["20%", "16px"]];
-
   return (
     <div className="rl" dir={rtl ? "rtl" : "ltr"} lang={lang}>
       {/* Hero: the noise settles into one step */}
@@ -392,7 +403,7 @@ export function Landing() {
               <h1 className="rl-h1">
                 {t.h1a} <em>{t.h1b}</em>
               </h1>
-              <p className="rl-lead">{t.tagline} {t.lead}</p>
+              <p className="rl-lead">{t.heroLead}</p>
               <div className="rl-hero-btns">
                 <button
                   className="rl-try-hero"
@@ -406,15 +417,14 @@ export function Landing() {
                 {cta(t.ctaTrial, "top")}
               </div>
               <p className="rl-note">{t.noApp}</p>
-              <div className="rl-noise" aria-hidden="true">
-                {t.noise.map(([b, line], i) => (
-                  <div key={i} className="rl-chip" style={{ ["--x" as any]: chipPos[i][0], ["--y" as any]: chipPos[i][1], ["--d" as any]: `${i * 1.6}s` }}>
-                    {b && <b>{b}</b>}
-                    {line}
-                  </div>
-                ))}
-                <div className="rl-step">{t.oneStep}</div>
-              </div>
+              {/* Proof, not promises: what the bot actually sends at the end of the trial. */}
+              <figure className="rl-receipt">
+                <figcaption>{t.receiptEy}</figcaption>
+                <div className="rl-receipt-big">
+                  <strong>{t.receiptBig}</strong> {t.receiptBigSub}
+                </div>
+                <div className="rl-receipt-msg">{t.receiptMsg}</div>
+              </figure>
             </div>
             <Phone t={t} />
           </div>
@@ -532,6 +542,7 @@ export function Landing() {
               <button onClick={share}>{copied ? t.copied : t.shareBtn}</button>
             </div>
             <div className="rl-foot">
+              <div style={{ marginBottom: 6 }}>{t.tagline}</div>
               <a href="/?privacy">{t.privacy}</a> · <a href="/?terms">{t.terms}</a> · {t.neverSell}
             </div>
           </div>

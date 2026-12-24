@@ -570,6 +570,36 @@ test("calm: 'calm' / 'هدوء' / Calm-first tap sends a calm picture + breathin
 
 const hook = (msgs) => ({ entry: [{ changes: [{ value: { contacts: [], messages: msgs } }] }] });
 
+test("Click-to-WhatsApp ad: the ad id becomes the ref; [ref] in the pre-filled text wins; ad text is not saved as the task", async () => {
+  const { adRef } = require("../api/_lib/flow");
+  assert.equal(adRef("120212345678901234"), "ad-345678901234");
+  assert.equal(adRef(""), null);
+  assert.equal(adRef(undefined), null);
+  const ad = (body, id) => ({ id, from: PHONE, type: "text", text: { body }, referral: { source_type: "ad", source_id: "120212345678901234", headline: "x" } });
+  // Meta's default pre-filled text: ref from the ad, normal first question, nothing logged.
+  let db = memDb(), wa = recorder();
+  await processBody(hook([ad("Hello! Can I get more info on this?", "wamid.ad1")]), { db, wa });
+  let u = db.users.get(PHONE);
+  assert.equal(u.ref, "ad-345678901234");
+  assert.equal(u.state, "ask_avoid");
+  assert.equal(db.entries.length, 0);
+  // Her own pre-filled text with a tag: the tag wins (readable name per hook).
+  db = memDb(); wa = recorder();
+  await processBody(hook([ad("Reset [ad-work]", "wamid.ad2")]), { db, wa });
+  assert.equal(db.users.get(PHONE).ref, "ad-work");
+  // Arabic pre-filled text -> Arabic bot.
+  db = memDb(); wa = recorder();
+  await processBody(hook([ad("ابدأ Reset", "wamid.ad3")]), { db, wa });
+  assert.equal(db.users.get(PHONE).lang, "ar");
+  // Not an ad (e.g. a post) -> no ref.
+  db = memDb(); wa = recorder();
+  await processBody(hook([{ id: "wamid.ad4", from: PHONE, type: "text", text: { body: "hi" }, referral: { source_type: "post", source_id: "999" } }]), { db, wa });
+  assert.ok(!db.users.get(PHONE).ref);
+  // Existing users clicking an ad keep their original ref.
+  await processBody(hook([ad("hi", "wamid.ad5")]), { db, wa });
+  assert.ok(!db.users.get(PHONE).ref);
+});
+
 test("webhook: the same Meta message delivered twice is handled once", async () => {
   const db = memDb(), wa = recorder();
   const m = { id: "wamid.dup1", from: PHONE, type: "text", text: { body: "hi" } };
