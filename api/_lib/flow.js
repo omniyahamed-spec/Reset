@@ -1,7 +1,7 @@
 // The Reset conversation on WhatsApp. Pure logic: all I/O goes through deps
 // ({ db, wa }) so it can be tested without Meta, Stripe or Supabase.
 const crypto = require("crypto");
-const { M, areaOf, movesFor, cueFor, tinyFor, timingFor, scriptFor, T, detectLang, isStart, CANCEL_WORDS, STOP_WORDS, HELP_WORDS, DELETE_WORDS, TIME_WORDS, NUDGE_HOURS, CALM_WORDS, PLAN_WORDS } = require("./copy");
+const { M, WAIT_DAYS, areaOf, movesFor, cueFor, tinyFor, timingFor, scriptFor, T, detectLang, isStart, CANCEL_WORDS, STOP_WORDS, HELP_WORDS, DELETE_WORDS, TIME_WORDS, NUDGE_HOURS, CALM_WORDS, PLAN_WORDS } = require("./copy");
 
 const TRIAL_DAYS = 7;
 const DAY = 24 * 60 * 60 * 1000;
@@ -25,6 +25,13 @@ const entitled = (user, now) =>
 const parseRef = (text) => {
   const m = /\[([A-Za-z0-9_-]{1,24})\]/.exec(text || "");
   return m ? m[1].toLowerCase() : null;
+};
+
+// A Click-to-WhatsApp ad with no [ref] in its pre-filled text: "ad-" + the ad id's last
+// 12 digits (fits the 24-character ref). The [ref] in the text wins when both exist.
+const adRef = (adId) => {
+  const d = String(adId || "").replace(/\D/g, "");
+  return d ? `ad-${d.slice(-12)}` : null;
 };
 
 const dubaiHour = (iso) => new Date(new Date(iso).getTime() + DUBAI_OFFSET_H * 3600 * 1000).getUTCHours();
@@ -129,10 +136,62 @@ async function recapLine(deps, user) {
   try {
     const past = await deps.db.pastAnswers(user.profile_id);
     if (!past.length) return "";
-    return T[user.lang].recap(past.length, past.filter((e) => e.follow_up === "confirmed").length);
+    const waited = await waitedSpan(deps, user);
+    return T[user.lang].recap(past.length, past.filter((e) => e.follow_up === "confirmed").length, waited || "");
   } catch (e) {
     return ""; // never block a payment message on stats
   }
+}
+
+/**
+ * Proof of value: how much waiting they've cleared ("about 5 weeks"), from the optional
+ * "how long had this been waiting?" tap. null if not migrated or nothing answered yet.
+ */
+async function waitedTotal(deps, user) {
+  if (!deps.db.waitedDays) return null;
+  const days = await deps.db.waitedDays(user.profile_id); // throws if 20261223_entries_waited.sql isn't run
+  return days.reduce((a, b) => a + (Number(b) || 0), 0);
+}
+async function waitedSpan(deps, user) {
+  try {
+    const total = await waitedTotal(deps, user);
+    return total ? T[user.lang].span(total) : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+/** After a kept move: one optional tap. Only if the column exists. */
+async function askWaited(deps, user, entryId) {
+  try {
+    if ((await waitedTotal(deps, user)) === null) return false;
+  } catch (e) {
+    console.warn("wait question skipped (run 20261223_entries_waited.sql):", e.message);
+    return false;
+  }
+  const t = T[user.lang];
+  await deps.wa.buttons(user.phone, t.waitAsk, [
+    { id: `wt:d:${entryId}`, title: t.waitDays },
+    { id: `wt:w:${entryId}`, title: t.waitWeeks },
+    { id: `wt:m:${entryId}`, title: t.waitMonths },
+  ]);
+  return true;
+}
+
+async function answerWaited(deps, user, code, entryId, now) {
+  const last = (user.draft || {}).last || {};
+  if (last.waitedEntry === entryId) return; // second tap: already counted
+  try {
+    await deps.db.updateEntry(entryId, { waited_days: WAIT_DAYS[code] });
+  } catch (e) {
+    console.warn("waited_days not saved:", e.message);
+    return deps.wa.text(user.phone, T[user.lang].thanks);
+  }
+  await deps.db.updateUser(user.phone, { draft: { ...(user.draft || {}), last: { ...last, waitedEntry: entryId } } });
+  const span = await waitedSpan(deps, user);
+  await deps.wa.text(user.phone, span ? T[user.lang].waitNoted(span) : T[user.lang].thanks);
+  // What used to follow a kept move straight away now follows this tap.
+  if (!(await learnMoment(deps, user))) await maybeAskPmf(deps, user, now);
 }
 
 async function sendPaywall(deps, user, now, asked = false) {
@@ -230,6 +289,8 @@ async function answerFollowup(deps, user, entryId, answer, now) {
   if (answer === "confirmed") {
     const n = (await deps.db.pastAnswers(user.profile_id)).filter((e) => e.follow_up === "confirmed").length;
     await deps.wa.text(user.phone, t.doneReply(Math.max(n, 1)));
+    // Ask how long it had waited; the reminder-hour and day-5 question come after that tap.
+    if (entryId && (await askWaited(deps, user, entryId))) return;
   } else {
     await deps.wa.text(user.phone, t.slippedReply(tinyFor(user.lang, last.avoiding)));
   }
@@ -263,7 +324,7 @@ async function handleInbound(deps, { phone, name, msg, now = new Date() }) {
       last_inbound_at: now.toISOString(),
       nudge_hour: 9,
     });
-    const ref = parseRef(text);
+    const ref = parseRef(text) || adRef(msg.adId);
     if (ref) {
       // Separate write: if the ref column isn't migrated yet, joining must still work.
       try {
@@ -345,6 +406,12 @@ async function handleInbound(deps, { phone, name, msg, now = new Date() }) {
   }
   if (msg.kind === "reply" && msg.id && msg.id.startsWith("np:") && NOPAY_ANSWERS[msg.id.slice(3)]) {
     return saveAnswer(deps, user, "nopay", msg.id.slice(3));
+  }
+
+  // "How long had this been waiting?" (d / w / m) after a kept move.
+  if (msg.kind === "reply" && msg.id && /^wt:[dwm]:/.test(msg.id)) {
+    const [, code, entryId] = msg.id.split(":");
+    return answerWaited(deps, user, code, entryId, now);
   }
 
   // 5-minute follow-up answer (works even after the trial ends: it's the user's own data).
@@ -562,4 +629,4 @@ async function applyStripeEvent(deps, event) {
   return "ignored";
 }
 
-module.exports = { sendCalm, usualHour, parseRef, handleInbound, tick, applyStripeEvent, profileIdFor, phoneHash, entitled, learned, dubaiDay, TRIAL_DAYS };
+module.exports = { sendCalm, usualHour, parseRef, adRef, handleInbound, tick, applyStripeEvent, profileIdFor, phoneHash, entitled, learned, dubaiDay, TRIAL_DAYS };

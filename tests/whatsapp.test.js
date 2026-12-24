@@ -570,6 +570,36 @@ test("calm: 'calm' / 'هدوء' / Calm-first tap sends a calm picture + breathin
 
 const hook = (msgs) => ({ entry: [{ changes: [{ value: { contacts: [], messages: msgs } }] }] });
 
+test("Click-to-WhatsApp ad: the ad id becomes the ref; [ref] in the pre-filled text wins; ad text is not saved as the task", async () => {
+  const { adRef } = require("../api/_lib/flow");
+  assert.equal(adRef("120212345678901234"), "ad-345678901234");
+  assert.equal(adRef(""), null);
+  assert.equal(adRef(undefined), null);
+  const ad = (body, id) => ({ id, from: PHONE, type: "text", text: { body }, referral: { source_type: "ad", source_id: "120212345678901234", headline: "x" } });
+  // Meta's default pre-filled text: ref from the ad, normal first question, nothing logged.
+  let db = memDb(), wa = recorder();
+  await processBody(hook([ad("Hello! Can I get more info on this?", "wamid.ad1")]), { db, wa });
+  let u = db.users.get(PHONE);
+  assert.equal(u.ref, "ad-345678901234");
+  assert.equal(u.state, "ask_avoid");
+  assert.equal(db.entries.length, 0);
+  // Her own pre-filled text with a tag: the tag wins (readable name per hook).
+  db = memDb(); wa = recorder();
+  await processBody(hook([ad("Reset [ad-work]", "wamid.ad2")]), { db, wa });
+  assert.equal(db.users.get(PHONE).ref, "ad-work");
+  // Arabic pre-filled text -> Arabic bot.
+  db = memDb(); wa = recorder();
+  await processBody(hook([ad("ابدأ Reset", "wamid.ad3")]), { db, wa });
+  assert.equal(db.users.get(PHONE).lang, "ar");
+  // Not an ad (e.g. a post) -> no ref.
+  db = memDb(); wa = recorder();
+  await processBody(hook([{ id: "wamid.ad4", from: PHONE, type: "text", text: { body: "hi" }, referral: { source_type: "post", source_id: "999" } }]), { db, wa });
+  assert.ok(!db.users.get(PHONE).ref);
+  // Existing users clicking an ad keep their original ref.
+  await processBody(hook([ad("hi", "wamid.ad5")]), { db, wa });
+  assert.ok(!db.users.get(PHONE).ref);
+});
+
 test("webhook: the same Meta message delivered twice is handled once", async () => {
   const db = memDb(), wa = recorder();
   const m = { id: "wamid.dup1", from: PHONE, type: "text", text: { body: "hi" } };
@@ -911,6 +941,72 @@ test("supabase/go_live_all.sql holds the current text of every WhatsApp migratio
   const files = fs.readdirSync(path.join(dir, "migrations")).filter((f) => /_wa_|_whatsapp|_entries_/.test(f));
   assert.ok(files.length >= 7);
   for (const f of files) assert.ok(all.includes(fs.readFileSync(path.join(dir, "migrations", f), "utf8").trim()), `${f} is missing or changed: rebuild go_live_all.sql`);
+});
+
+// entries.waited_days migrated: same in-memory db plus the one extra read.
+function memDbWaited() {
+  const db = memDb();
+  db.waitedDays = async (pid) => db.entries.filter((e) => e.profile_id === pid && e.waited_days != null).map((e) => e.waited_days);
+  return db;
+}
+const resetAndKeep = async (d, now) => {
+  await handleInbound(d, { phone: PHONE, msg: text("reset"), now });
+  for (const id of ["opt:Work", "opt:A message", "opt:Send it"]) await handleInbound(d, { phone: PHONE, msg: tap(id), now });
+  const e = d.db.entries[d.db.entries.length - 1];
+  await handleInbound(d, { phone: PHONE, msg: tap(`fu:confirmed:${e.id}`), now });
+  return e;
+};
+
+test("after a kept move: one optional 'how long had it waited?' tap; the answer adds up and a second tap changes nothing", async () => {
+  const db = memDbWaited(), wa = recorder();
+  const d = { db, wa };
+  const e1 = await resetAndKeep(d, t0);
+  const ask = wa.sent[wa.sent.length - 1];
+  assert.equal(ask.type, "buttons");
+  assert.match(ask.args[0], /how long had this been waiting/);
+  assert.deepEqual(ask.args[1].map((b) => b.id), [`wt:d:${e1.id}`, `wt:w:${e1.id}`, `wt:m:${e1.id}`]);
+  assert.ok(ask.args[1].every((b) => b.title.length <= 20));
+  await handleInbound(d, { phone: PHONE, msg: tap(`wt:w:${e1.id}`), now: t0 });
+  assert.equal(db.entries[0].waited_days, 14);
+  assert.match(wa.sent[wa.sent.length - 1].args[0], /cleared so far: about 2 weeks/);
+  const n = wa.sent.length;
+  await handleInbound(d, { phone: PHONE, msg: tap(`wt:w:${e1.id}`), now: t0 });
+  assert.equal(wa.sent.length, n, "double tap sends nothing");
+  const e2 = await resetAndKeep(d, t0);
+  await handleInbound(d, { phone: PHONE, msg: tap(`wt:m:${e2.id}`), now: t0 });
+  assert.match(wa.sent[wa.sent.length - 1].args[0], /about 2 months/); // 14 + 60 = 74 days
+});
+
+test("'Not yet' gets no wait question; without the waited_days column nothing is asked and the flow is unchanged", async () => {
+  const db = memDbWaited(), wa = recorder();
+  const d = { db, wa };
+  await handleInbound(d, { phone: PHONE, msg: text("reset"), now: t0 });
+  for (const id of ["opt:Work", "opt:A message", "opt:Send it"]) await handleInbound(d, { phone: PHONE, msg: tap(id), now: t0 });
+  await handleInbound(d, { phone: PHONE, msg: tap(`fu:slipped:${db.entries[0].id}`), now: t0 });
+  assert.ok(!wa.sent.some((m) => /waiting/.test(m.args[0] || "")));
+  const db2 = memDb(), wa2 = recorder();
+  db2.waitedDays = async () => { throw new Error('column "waited_days" does not exist'); };
+  await resetAndKeep({ db: db2, wa: wa2 }, t0);
+  assert.ok(!wa2.sent.some((m) => /waiting/.test(m.args[0] || "")));
+});
+
+test("trial-end recap says how much waiting they cleared, in English and formal Arabic", async () => {
+  process.env.PAY_LINK_MONTHLY = "https://buy.stripe.com/m";
+  const db = memDbWaited(), wa = recorder();
+  const d = { db, wa };
+  const e = await resetAndKeep(d, t0);
+  await handleInbound(d, { phone: PHONE, msg: tap(`wt:m:${e.id}`), now: t0 });
+  const n = wa.sent.length;
+  await handleInbound(d, { phone: PHONE, msg: text("hi"), now: new Date(t0.getTime() + 8 * 864e5) });
+  assert.match(wa.sent[n].args[0], /1 reset, 1 move kept\.\nThings you cleared had been waiting about 2 months in total/);
+  const { T } = require("../api/_lib/copy");
+  assert.equal(T.ar.span(3), "نحو 3 أيام");
+  assert.equal(T.ar.span(14), "نحو أسبوعين");
+  assert.equal(T.ar.span(60), "نحو شهرين");
+  assert.equal(T.ar.span(400), "نحو 13 شهرًا");
+  assert.equal(T.ar.span(1), "نحو يوم");
+  assert.equal(T.en.span(7), "about 7 days");
+  assert.equal(T.en.span(42), "about 6 weeks");
 });
 
 (async () => {

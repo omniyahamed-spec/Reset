@@ -64,6 +64,11 @@ const db = {
   async pastAnswers(profileId) {
     return rest(`entries?profile_id=eq.${enc(profileId)}&select=mind,avoiding,move,follow_up,created_at&order=created_at.desc&limit=50`);
   },
+  // Rough days each kept thing had waited (20261223_entries_waited.sql). Throws if not migrated.
+  async waitedDays(profileId) {
+    const rows = await rest(`entries?profile_id=eq.${enc(profileId)}&waited_days=not.is.null&select=waited_days`);
+    return rows.map((r) => r.waited_days);
+  },
   async dueFollowups(nowIso) {
     return rest(`wa_users?followup_due_at=lte.${enc(nowIso)}&select=*`);
   },

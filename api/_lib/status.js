@@ -139,6 +139,14 @@ async function runStatus(env, deps, live = true) {
       checks.push(check("wa_users.pmf + nopay columns", false, `1. Supabase: run supabase/migrations/20261201_wa_answers.sql (2 lines; until then the bot doesn't ask the day-5 and paywall questions) (${short(e)})`));
     }
     try {
+      // Optional "how long had it waited?" tap (20261223_entries_waited.sql): proof of value at the paywall.
+      const w = await deps.rest("entries?source=eq.whatsapp&waited_days=not.is.null&select=waited_days");
+      funnel.waiting_cleared_days = w.reduce((a, r) => a + (r.waited_days || 0), 0);
+      checks.push(check("entries.waited_days column", true));
+    } catch (e) {
+      checks.push(check("entries.waited_days column", false, `1. Supabase: run supabase/migrations/20261223_entries_waited.sql (1 line; until then the bot doesn't ask how long things waited) (${short(e)})`));
+    }
+    try {
       await deps.rest("wa_trial_used?select=phone_hash&limit=1");
       checks.push(check("Supabase table wa_trial_used", true));
     } catch (e) {
@@ -225,7 +233,7 @@ const short = (e) => String((e && e.message) || e).slice(0, 140);
 
 function summarize(checks, funnel, now) {
   const failing = checks.filter((c) => !c.ok);
-  const blocking = failing.filter((c) => !/^(env (WHATSAPP_BUSINESS_ACCOUNT_ID|WHATSAPP_NUDGE_TEMPLATE)|wa_users\.pmf \+ nopay columns)$/.test(c.name));
+  const blocking = failing.filter((c) => !/^(env (WHATSAPP_BUSINESS_ACCOUNT_ID|WHATSAPP_NUDGE_TEMPLATE)|wa_users\.pmf \+ nopay columns|entries\.waited_days column)$/.test(c.name));
   return {
     checked_at: now.toISOString(),
     ready_for_real_users: blocking.length === 0,

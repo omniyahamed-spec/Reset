@@ -7,8 +7,17 @@ const { handleInbound } = require("./_lib/flow");
 const { detectLang } = require("./_lib/copy");
 const { rawBody, metaSignatureOk } = require("./_lib/http");
 
-/** Meta message -> { kind, text, id } */
+/** Meta message -> { kind, text, id, adId? } */
 function normalize(m) {
+  const msg = normalizeBody(m);
+  // Click-to-WhatsApp ad: the first message carries referral.source_id (the ad's id), even
+  // when the person edited the ad's pre-filled text. Used for per-ad starts/payers.
+  const r = m.referral;
+  if (r && r.source_type === "ad" && r.source_id) msg.adId = String(r.source_id);
+  return msg;
+}
+
+function normalizeBody(m) {
   if (m.type === "text") return { kind: "text", text: m.text && m.text.body };
   if (m.type === "interactive") {
     const r = m.interactive.button_reply || m.interactive.list_reply || {};

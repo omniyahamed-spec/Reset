@@ -219,3 +219,11 @@
 .rl-try-script-h { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); margin-bottom: 4px; }
 .rl-try-script-h button { font: inherit; font-weight: 700; font-size: 13px; border: 1px solid var(--teal); color: var(--teal); background: #fff; border-radius: 999px; padding: 4px 12px; cursor: pointer; }
 .rl-try-script pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font: 600 15px/1.5 inherit; font-family: inherit; color: var(--ink); }
+
+/* ---------- Receipt (hero proof) ---------- */
+.rl-receipt { margin: 20px 0 0; background: rgba(255, 255, 255, 0.82); border: 1px solid rgba(35, 72, 76, 0.15); border-radius: 18px; padding: 14px 16px; max-width: 30em; box-shadow: 0 12px 28px -18px rgba(27, 42, 47, 0.5); }
+.rl-receipt figcaption { font-size: 12px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 6px; }
+.rl[dir="rtl"] .rl-receipt figcaption { text-transform: none; letter-spacing: 0; font-size: 13px; }
+.rl-receipt-big { font-size: 15px; color: var(--sub); margin-bottom: 10px; }
+.rl-receipt-big strong { font-family: var(--display); font-size: 30px; color: var(--teal); margin-inline-end: 4px; }
+.rl-receipt-msg { white-space: pre-line; background: #e7f3ef; border-radius: 12px; border-start-start-radius: 4px; padding: 10px 12px; font-size: 14px; line-height: 1.5; color: var(--ink); }
