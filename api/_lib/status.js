@@ -207,7 +207,9 @@ async function runStatus(env, deps, live = true) {
     try {
       const t = await graphGet(deps.fetch, env, `${waba}/message_templates?fields=name,status,language,category&limit=100`);
       const list = t.data || [];
-      for (const name of ["reset_daily_reminder", "reset_trial_ending"]) {
+      // The weekly receipt template is optional: checked only once its env var is set.
+      const names = ["reset_daily_reminder", "reset_trial_ending", ...(env.WHATSAPP_RECEIPT_TEMPLATE ? [env.WHATSAPP_RECEIPT_TEMPLATE] : [])];
+      for (const name of names) {
         for (const lang of ["en", "ar"]) {
           const hit = list.find((x) => x.name === name && (x.language === lang || x.language.startsWith(lang + "_")));
           const st = hit ? hit.status : "NOT SUBMITTED";

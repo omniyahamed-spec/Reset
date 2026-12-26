@@ -547,6 +547,36 @@ async function sendTrialReminder(deps, user, now) {
   return true;
 }
 
+// Weekly receipt: Friday (end of the UAE work week), in the daily reminder's slot.
+const RECEIPT_DAY = 5;
+
+/**
+ * What they finished in the last 7 days: { kept, waited } or null if nothing was kept.
+ * waited = "about 3 weeks" from this week's "how long had it waited?" taps, or null.
+ * Never throws: a stats error means a normal reminder instead.
+ */
+async function weekReceipt(deps, user, now) {
+  try {
+    const since = now.getTime() - 7 * DAY;
+    const week = (await deps.db.pastAnswers(user.profile_id)).filter((e) => e.created_at && new Date(e.created_at).getTime() >= since);
+    const kept = week.filter((e) => e.follow_up === "confirmed").length;
+    if (!kept) return null;
+    let waited = null;
+    try {
+      if (deps.db.waitedDays) {
+        const total = (await deps.db.waitedDays(user.profile_id, new Date(since).toISOString())).reduce((a, b) => a + (Number(b) || 0), 0);
+        if (total) waited = T[user.lang].span(total);
+      }
+    } catch (e) {
+      // waited_days not migrated: receipt without the waiting line
+    }
+    return { kept, waited };
+  } catch (e) {
+    console.warn("weekly receipt skipped:", e.message);
+    return null;
+  }
+}
+
 /** Daily nudge at the user's hour (Dubai time), once a day, only while they have access. */
 async function sendNudge(deps, user, now) {
   const local = dubaiDate(now);
@@ -559,8 +589,25 @@ async function sendNudge(deps, user, now) {
   if (!cameBy && !open && !process.env.WHATSAPP_NUDGE_TEMPLATE) return false;
   // Marked before sending: a failed or slow send skips today instead of repeating every minute.
   await deps.db.updateUser(user.phone, { last_nudge_on: today });
-  if (cameBy) return false;
   const t = T[user.lang];
+  const week = local.getUTCDay() === RECEIPT_DAY ? await weekReceipt(deps, user, now) : null;
+  // Came by today: no reminder needed, but Friday's receipt still goes (the window is open, so it's free).
+  if (cameBy && !week) return false;
+  if (week && (open || process.env.WHATSAPP_RECEIPT_TEMPLATE)) {
+    // Friday: the week's receipt takes the reminder's place (one message, not two).
+    if (open) {
+      await deps.wa.buttons(user.phone, t.weekly(week.kept, week.waited), [
+        { id: "start", title: t.startButton },
+        { id: "calm", title: t.calmButton },
+      ]);
+    } else {
+      await deps.wa.template(user.phone, process.env.WHATSAPP_RECEIPT_TEMPLATE, user.lang, {
+        body: [String(week.kept), week.waited || t.notRecorded],
+        buttons: ["start"],
+      });
+    }
+    return true;
+  }
   if (open) {
     await deps.wa.buttons(user.phone, t.nudge, [
       { id: "start", title: t.startButton },
@@ -629,4 +676,4 @@ async function applyStripeEvent(deps, event) {
   return "ignored";
 }
 
-module.exports = { sendCalm, usualHour, parseRef, adRef, handleInbound, tick, applyStripeEvent, profileIdFor, phoneHash, entitled, learned, dubaiDay, TRIAL_DAYS };
+module.exports = { weekReceipt, sendCalm, usualHour, parseRef, adRef, handleInbound, tick, applyStripeEvent, profileIdFor, phoneHash, entitled, learned, dubaiDay, TRIAL_DAYS };

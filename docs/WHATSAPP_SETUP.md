@@ -69,7 +69,7 @@ Now do step 5 (send "hi" to the **test number** from your phone). When that work
 1. App → WhatsApp → API Setup → **Add phone number** → display name **Reset** (it should clearly match your business; if Meta rejects it, use `Reset 100`), category, then verify by SMS/voice.
 2. Copy the new number's **Phone number ID** into `WHATSAPP_PHONE_NUMBER_ID`, and the number (digits only, `9715…`) into `REACT_APP_WHATSAPP_NUMBER` → Redeploy.
 3. WhatsApp Manager (business.facebook.com → WhatsApp accounts) → **Payment method**: add a card. Replies within 24h of the user's message are free; the card is only charged for the approved templates (reminders / trial-ending) sent after 24h of silence.
-4. Submit the two templates from [WHATSAPP_TEMPLATES.md](WHATSAPP_TEMPLATES.md) (category **Utility**).
+4. Submit the three templates from [WHATSAPP_TEMPLATES.md](WHATSAPP_TEMPLATES.md) (category **Utility**), each in English and Arabic.
 5. Send "hi" from your personal phone to the new number. `/api/status?key=…` should no longer warn "Meta's test number".
 
 Without business verification Meta still lets you start conversations with a limited number of people per day; that is far above what Reset needs for the first 20 users. Do verification later (Business settings → Security centre) — it needs a trade licence or similar document.
@@ -98,8 +98,8 @@ Project reset-cjii → Settings → Environment Variables (Production), then Red
 | REACT_APP_CONTACT_EMAIL | optional: email shown on the Privacy and Terms pages |
 | WHATSAPP_BUSINESS_ACCOUNT_ID | optional: Meta → WhatsApp → API Setup → WhatsApp Business Account ID; lets the status page check templates and the webhook subscription |
 
-After Meta approves the two message templates (exact text in docs/WHATSAPP_TEMPLATES.md — submit them on day 1, approval can take hours to days):
-`WHATSAPP_NUDGE_TEMPLATE=reset_daily_reminder`, `WHATSAPP_TRIAL_TEMPLATE=reset_trial_ending`.
+After Meta approves the message templates (exact text in docs/WHATSAPP_TEMPLATES.md — submit them on day 1, approval can take hours to days):
+`WHATSAPP_NUDGE_TEMPLATE=reset_daily_reminder`, `WHATSAPP_TRIAL_TEMPLATE=reset_trial_ending`, `WHATSAPP_RECEIPT_TEMPLATE=reset_weekly_summary` (optional: the Friday receipt).
 Without them Reset still works; it just can't reach people who've been quiet for 24h+.
 
 ## 5. Test

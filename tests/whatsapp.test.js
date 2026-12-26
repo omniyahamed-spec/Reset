@@ -946,7 +946,8 @@ test("supabase/go_live_all.sql holds the current text of every WhatsApp migratio
 // entries.waited_days migrated: same in-memory db plus the one extra read.
 function memDbWaited() {
   const db = memDb();
-  db.waitedDays = async (pid) => db.entries.filter((e) => e.profile_id === pid && e.waited_days != null).map((e) => e.waited_days);
+  db.waitedDays = async (pid, since) =>
+    db.entries.filter((e) => e.profile_id === pid && e.waited_days != null && (!since || e.created_at >= since)).map((e) => e.waited_days);
   return db;
 }
 const resetAndKeep = async (d, now) => {
@@ -1007,6 +1008,81 @@ test("trial-end recap says how much waiting they cleared, in English and formal 
   assert.equal(T.ar.span(1), "نحو يوم");
   assert.equal(T.en.span(7), "about 7 days");
   assert.equal(T.en.span(42), "about 6 weeks");
+});
+
+// Weekly receipt: Friday 27 Nov 2026, 09:00 Dubai (the default reminder hour).
+const FRI = new Date("2026-11-27T05:00:00Z");
+
+test("Friday receipt inside 24h: replaces the reminder, counts this week's kept moves + waiting, once", async () => {
+  const db = memDbWaited(), wa = recorder();
+  const d = { db, wa };
+  const old = await resetAndKeep(d, new Date("2026-11-19T06:00:00Z")); // 8 days before: not this week
+  await handleInbound(d, { phone: PHONE, msg: tap(`wt:m:${old.id}`), now: new Date("2026-11-19T06:00:00Z") });
+  await db.updateUser(PHONE, { sub_status: "active" }); // the trial from the 19th is over: a payer
+  const thu = new Date("2026-11-26T10:00:00Z"); // Thursday 14:00 Dubai, 19h before
+  const e = await resetAndKeep(d, thu);
+  await handleInbound(d, { phone: PHONE, msg: tap(`wt:w:${e.id}`), now: thu });
+  await resetAndKeep(d, thu); // second kept, no wait answer
+  await db.updateUser(PHONE, { nudge_hour: 9 }); // smart moments moved it to 14:00; pin the Friday slot
+  const n = wa.sent.length;
+  assert.equal((await tick(d, FRI)).nudges, 1);
+  assert.equal(wa.sent.length, n + 1, "one message, not receipt + reminder");
+  const m = wa.sent[n];
+  assert.equal(m.type, "buttons");
+  assert.match(m.args[0], /finished this week: 2\.\nThey had been waiting about 2 weeks in total/);
+  assert.deepEqual(m.args[1].map((b) => b.id), ["start", "calm"]);
+  assert.equal((await tick(d, FRI)).nudges, 0, "once");
+});
+
+test("Friday receipt outside 24h uses reset_weekly_summary; no wait answers → 'not recorded'; nothing kept → normal reminder", async () => {
+  process.env.WHATSAPP_NUDGE_TEMPLATE = "reset_daily_reminder";
+  process.env.WHATSAPP_RECEIPT_TEMPLATE = "reset_weekly_summary";
+  try {
+    const db = memDb(), wa = recorder();
+    const d = { db, wa };
+    await resetAndKeep(d, new Date("2026-11-24T06:00:00Z")); // Tuesday; window closed by Friday
+    await tick(d, FRI);
+    const m = wa.sent[wa.sent.length - 1];
+    assert.equal(m.type, "template");
+    assert.deepEqual(m.args.slice(0, 3), ["reset_weekly_summary", "en", { body: ["1", "not recorded"], buttons: ["start"] }]);
+
+    // Only a slipped move this week: the normal reminder template.
+    const db2 = memDb(), wa2 = recorder();
+    const d2 = { db: db2, wa: wa2 };
+    await handleInbound(d2, { phone: PHONE, msg: text("reset"), now: new Date("2026-11-24T06:00:00Z") });
+    for (const id of ["opt:Work", "opt:A message", "opt:Send it"]) await handleInbound(d2, { phone: PHONE, msg: tap(id), now: new Date("2026-11-24T06:00:00Z") });
+    await handleInbound(d2, { phone: PHONE, msg: tap(`fu:slipped:${db2.entries[0].id}`), now: new Date("2026-11-24T06:00:00Z") });
+    await tick(d2, FRI);
+    assert.equal(wa2.sent[wa2.sent.length - 1].args[0], "reset_daily_reminder");
+
+    // Receipt template not configured: the normal reminder, never a broken send.
+    delete process.env.WHATSAPP_RECEIPT_TEMPLATE;
+    const db3 = memDb(), wa3 = recorder();
+    await resetAndKeep({ db: db3, wa: wa3 }, new Date("2026-11-24T06:00:00Z"));
+    await tick({ db: db3, wa: wa3 }, FRI);
+    assert.equal(wa3.sent[wa3.sent.length - 1].args[0], "reset_daily_reminder");
+  } finally {
+    delete process.env.WHATSAPP_NUDGE_TEMPLATE;
+    delete process.env.WHATSAPP_RECEIPT_TEMPLATE;
+  }
+});
+
+test("Friday receipt still goes if they already came by today; other days stay a normal reminder; Arabic is formal", async () => {
+  const db = memDbWaited(), wa = recorder();
+  const d = { db, wa };
+  await resetAndKeep(d, new Date("2026-11-27T03:00:00Z")); // Friday 07:00 Dubai
+  const n = wa.sent.length;
+  await tick(d, FRI);
+  assert.equal(wa.sent.length, n + 1);
+  assert.match(wa.sent[n].args[0], /weekly Reset summary/);
+  // Thursday: no receipt even with kept moves.
+  const dbT = memDbWaited(), waT = recorder();
+  await resetAndKeep({ db: dbT, wa: waT }, new Date("2026-11-25T10:00:00Z"));
+  await tick({ db: dbT, wa: waT }, new Date("2026-11-26T05:00:00Z"));
+  assert.match(waT.sent[waT.sent.length - 1].args[0], /Anything you're avoiding/);
+  const { T } = require("../api/_lib/copy");
+  assert.equal(T.ar.weekly(3, "نحو أسبوعين"), "ملخصك الأسبوعي في Reset.\n\nعدد الأمور المؤجلة التي أنجزتها هذا الأسبوع: 3.\nوكانت مؤجلة نحو أسبوعين في مجموعها.\n\nهل أنت مستعد للخطوة التالية؟");
+  assert.ok(!/\n\nوكانت/.test(T.ar.weekly(1, null)) && !/waiting/.test(T.en.weekly(1, null)));
 });
 
 (async () => {
