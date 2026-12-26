@@ -25,21 +25,54 @@ select cron.schedule(
 );
 ```
 
-## 2. Meta (WhatsApp)
-developers.facebook.com → your app → WhatsApp → API Setup:
-- Copy **Phone number ID** → `WHATSAPP_PHONE_NUMBER_ID`
-- Copy the **access token** → `WHATSAPP_TOKEN` (the temporary one lasts 24h; for real use create a System User token in Business Settings)
-- Add your own number under "To" so the test number can message you.
+## 2. Meta (WhatsApp) — from zero
+Written for: business portfolio "Reset 100" exists, no Facebook account, no developer app yet.
 
-App settings → Basic → **App secret** → `WHATSAPP_APP_SECRET`
-App settings → Basic → **Privacy Policy URL**: `https://reset-cjii.vercel.app/?privacy`, **Terms of Service URL**: `https://reset-cjii.vercel.app/?terms` (Meta requires these before the app can go Live).
+### 2a. Before anything: which phone number (decide this first — it is hard to undo)
+Reset's code talks to Meta's Cloud API directly. A number connected that way **cannot also be on WhatsApp on a phone**.
+- **Your personal number (normal WhatsApp app):** Meta will make you delete that WhatsApp account first. You lose its chats, groups and backups on that number, and you can no longer use WhatsApp on it from your phone. Not recommended.
+- **"Coexistence" (keep using the app + the API on one number):** only works with the **WhatsApp Business app** (not personal WhatsApp), the number must have been active there 7+ days, and onboarding goes through a Meta tech partner / BSP (paid, and their API is not the one Reset's code calls). Not worth it at 0 users.
+- **Recommended: a new number only for Reset** — a cheap prepaid SIM or eSIM (du / Etisalat / Virgin) that has never been on WhatsApp, or has its WhatsApp deleted. It only needs to receive one SMS or voice call for the code. Keep the SIM active (top it up) — it is your bot's identity.
+- **You don't need to decide today to test:** Meta gives every new app a free test number. You can do the full phone test (step 5) with it; it can only message up to 5 numbers you add. Add your real number later (2e).
 
-WhatsApp → Configuration → Webhook:
+### 2b. Facebook account + developer account (10 min)
+1. Meta's developer registration requires being logged into a **Facebook account**. Create one with your real name (facebook.com → Create new account). It can stay empty and private.
+2. Business portfolio: business.facebook.com → make sure your new Facebook account is an **admin** of "Reset 100" (if you created the portfolio with another login, add this account under Business settings → People).
+3. developers.facebook.com → Get started → accept terms → verify your phone and email → occupation: Developer.
+
+### 2c. Create the app (5 min)
+1. developers.facebook.com → My Apps → **Create app**.
+2. Use case: **Connect with customers through WhatsApp**. App name: `Reset`. Business portfolio: **Reset 100**.
+3. Open the app → WhatsApp → **API Setup**. Meta creates a test number and a WhatsApp Business Account for you.
+4. Under **To**, add your own number and confirm the code WhatsApp sends you.
+
+### 2d. Copy the keys into Vercel (step 4 table)
+- API Setup → **Phone number ID** → `WHATSAPP_PHONE_NUMBER_ID`
+- API Setup → **WhatsApp Business Account ID** → `WHATSAPP_BUSINESS_ACCOUNT_ID`
+- API Setup → **Generate access token** → `WHATSAPP_TOKEN` (lasts 24h — fine for the first test only; make the permanent one below the same day)
+- App settings → Basic → **App secret** (Show) → `WHATSAPP_APP_SECRET`
+- App settings → Basic → **Privacy Policy URL** `https://reset-cjii.vercel.app/?privacy`, **Terms of Service URL** `https://reset-cjii.vercel.app/?terms`, category, app icon → Save.
+
+**Permanent token** (otherwise the bot goes silent after 24h):
+business.facebook.com → Settings → Users → **System users** → Add → name `reset-bot`, role **Admin** → Assign assets: the app `Reset` (full control) and the WhatsApp account (full control) → **Generate token** → app `Reset`, expiry **Never**, permissions `whatsapp_business_messaging` + `whatsapp_business_management` → copy it into `WHATSAPP_TOKEN` (replace the 24h one) → Vercel → Redeploy the newest deployment.
+
+### 2e. Webhook (after the Vercel variables are saved and redeployed)
+App → WhatsApp → **Configuration** → Webhook → Edit:
 - Callback URL: `https://reset-cjii.vercel.app/api/whatsapp`
-- Verify token: any phrase you choose → same phrase in `WHATSAPP_VERIFY_TOKEN`
-- Subscribe to the **messages** field.
+- Verify token: any phrase you choose = the same phrase in `WHATSAPP_VERIFY_TOKEN`
+- Verify and save → **Manage** → subscribe to **messages**.
+If "Verify" fails: the Vercel variable isn't saved yet or you didn't redeploy.
 
-(Do this after step 4, so the verify call finds the token.)
+Now do step 5 (send "hi" to the **test number** from your phone). When that works, continue.
+
+### 2f. Your real Reset number (when you have the SIM)
+1. App → WhatsApp → API Setup → **Add phone number** → display name **Reset** (it should clearly match your business; if Meta rejects it, use `Reset 100`), category, then verify by SMS/voice.
+2. Copy the new number's **Phone number ID** into `WHATSAPP_PHONE_NUMBER_ID`, and the number (digits only, `9715…`) into `REACT_APP_WHATSAPP_NUMBER` → Redeploy.
+3. WhatsApp Manager (business.facebook.com → WhatsApp accounts) → **Payment method**: add a card. Replies within 24h of the user's message are free; the card is only charged for the approved templates (reminders / trial-ending) sent after 24h of silence.
+4. Submit the three templates from [WHATSAPP_TEMPLATES.md](WHATSAPP_TEMPLATES.md) (category **Utility**), each in English and Arabic.
+5. Send "hi" from your personal phone to the new number. `/api/status?key=…` should no longer warn "Meta's test number".
+
+Without business verification Meta still lets you start conversations with a limited number of people per day; that is far above what Reset needs for the first 20 users. Do verification later (Business settings → Security centre) — it needs a trade licence or similar document.
 
 ## 3. Stripe
 - Product "Reset" with two prices: 29 AED / month, 249 AED / year.
@@ -65,8 +98,8 @@ Project reset-cjii → Settings → Environment Variables (Production), then Red
 | REACT_APP_CONTACT_EMAIL | optional: email shown on the Privacy and Terms pages |
 | WHATSAPP_BUSINESS_ACCOUNT_ID | optional: Meta → WhatsApp → API Setup → WhatsApp Business Account ID; lets the status page check templates and the webhook subscription |
 
-After Meta approves the two message templates (exact text in docs/WHATSAPP_TEMPLATES.md — submit them on day 1, approval can take hours to days):
-`WHATSAPP_NUDGE_TEMPLATE=reset_daily_reminder`, `WHATSAPP_TRIAL_TEMPLATE=reset_trial_ending`.
+After Meta approves the message templates (exact text in docs/WHATSAPP_TEMPLATES.md — submit them on day 1, approval can take hours to days):
+`WHATSAPP_NUDGE_TEMPLATE=reset_daily_reminder`, `WHATSAPP_TRIAL_TEMPLATE=reset_trial_ending`, `WHATSAPP_RECEIPT_TEMPLATE=reset_weekly_summary` (optional: the Friday receipt).
 Without them Reset still works; it just can't reach people who've been quiet for 24h+.
 
 ## 5. Test

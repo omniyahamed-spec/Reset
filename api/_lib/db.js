@@ -65,8 +65,10 @@ const db = {
     return rest(`entries?profile_id=eq.${enc(profileId)}&select=mind,avoiding,move,follow_up,created_at&order=created_at.desc&limit=50`);
   },
   // Rough days each kept thing had waited (20261223_entries_waited.sql). Throws if not migrated.
-  async waitedDays(profileId) {
-    const rows = await rest(`entries?profile_id=eq.${enc(profileId)}&waited_days=not.is.null&select=waited_days`);
+  // sinceIso (optional): only things started since then (the weekly receipt).
+  async waitedDays(profileId, sinceIso) {
+    const since = sinceIso ? `&created_at=gte.${enc(sinceIso)}` : "";
+    const rows = await rest(`entries?profile_id=eq.${enc(profileId)}&waited_days=not.is.null${since}&select=waited_days`);
     return rows.map((r) => r.waited_days);
   },
   async dueFollowups(nowIso) {

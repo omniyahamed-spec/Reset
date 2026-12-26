@@ -95,6 +95,10 @@ const T = {
     manageMissing: "To cancel, reply with your email and we'll do it for you.",
     help: "Send any message to start a reset.\n• \"plans\" — subscribe (29 AED / month)\n• \"cancel\" — manage your subscription\n• \"calm\" — one calm minute before you start\n• \"time\" — choose when I remind you\n• \"stop\" — stop the daily reminder\n• \"delete my data\" — erase everything\n• \"عربي\" — switch to Arabic",
     nudge: "Anything you're avoiding right now? Tap to reset.",
+    // Free-form twin of the reset_weekly_summary template (docs/WHATSAPP_TEMPLATES.md).
+    weekly: (kept, waited) =>
+      `Your weekly Reset summary.\n\nThings you had been putting off and finished this week: ${kept}.${waited ? `\nThey had been waiting ${waited} in total.` : ""}\n\nReady for the next one?`,
+    notRecorded: "not recorded",
     timeAsk: "When should I remind you each day? Pick the hour you usually get stuck (Dubai time).",
     timeButton: "Pick a time",
     timeOff: "No reminders",
@@ -177,6 +181,9 @@ const T = {
     manageMissing: "للإلغاء، أرسل بريدك الإلكتروني وسنلغي الاشتراك نيابةً عنك.",
     help: "أرسل أي رسالة لتبدأ.\n• \"اشتراك\": الاشتراك (29 درهمًا شهريًا)\n• \"إلغاء\": إدارة الاشتراك\n• \"هدوء\": دقيقة هدوء قبل أن تبدأ\n• \"الوقت\": اختيار موعد التذكير\n• \"توقف\": إيقاف التذكير اليومي\n• \"احذف بياناتي\": حذف كل بياناتك\n• \"English\": التحويل إلى الإنجليزية",
     nudge: "هل هناك أمر تتجنبه الآن؟ اضغط وابدأ.",
+    weekly: (kept, waited) =>
+      `ملخصك الأسبوعي في Reset.\n\nعدد الأمور المؤجلة التي أنجزتها هذا الأسبوع: ${kept}.${waited ? `\nوكانت مؤجلة ${waited} في مجموعها.` : ""}\n\nهل أنت مستعد للخطوة التالية؟`,
+    notRecorded: "غير مسجّلة",
     timeAsk: "متى تريد أن أذكّرك كل يوم؟ اختر الساعة التي تتعثّر فيها عادةً (بتوقيت دبي).",
     timeButton: "اختر الوقت",
     timeOff: "بدون تذكير",
